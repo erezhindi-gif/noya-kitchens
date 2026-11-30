@@ -26,7 +26,9 @@ export type Takeoff = {
   hardware: Hardware[];
   appliances: { of: string; text: string }[];
   /** for the quote: running meters by row, square meters of fronts, per the kitchen or wall unit rule */
-  meters: { base: number; upper: number; top: number; tall: number; fridge: number; corner: number; frontsArea: number; panelsArea: number; counter: number; plinth: number; cornice: number; splashArea: number };
+  meters: { base: number; upper: number; top: number; tall: number; fridge: number; corner: number; frontsArea: number; panelsArea: number; counter: number; plinth: number; cornice: number; splashArea: number; /** open units for pricing: width × height in m², times 2 when deeper than 30 (the catalog price is for 30 deep) */ open: number };
+  /** each open unit, for the quote */
+  open?: { no: string; w: number; h: number; d: number; qty: number }[];
   points: { wall: string; kind: string; from: number; height: number }[];
 };
 
@@ -35,7 +37,9 @@ const LETTERS = ["א", "ב", "ג", "ד"];
 
 export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Takeoff {
   const h = heightsOf(l);
-  const out: Takeoff = { cabinets: [], fronts: [], carcass: [], panels: [], hardware: [], appliances: [], points: [], meters: { base: 0, upper: 0, top: 0, tall: 0, fridge: 0, corner: 0, frontsArea: 0, panelsArea: 0, counter: 0, plinth: 0, cornice: 0, splashArea: 0 } };
+  // Erez's rule: an open unit is priced from the open-unit catalog item, whose price is for 30 cm depth; deeper (up to 60) counts twice
+  const openQty = (w: number, hh: number, d: number) => Math.round(((w * hh) / 10000) * (d > 30 ? 2 : 1) * 100) / 100;
+  const out: Takeoff = { cabinets: [], fronts: [], carcass: [], panels: [], hardware: [], appliances: [], points: [], meters: { base: 0, upper: 0, top: 0, tall: 0, fridge: 0, corner: 0, frontsArea: 0, panelsArea: 0, counter: 0, plinth: 0, cornice: 0, splashArea: 0, open: 0 }, open: [] };
   const front = l.colors?.front, upperColor = l.colors?.upper || front;
   // the door model goes on every front's name, so the order to Bluran says it
   const model = polymerOf(l.colors?.model);
@@ -174,6 +178,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
       if (u.kind === "open") {
         add(top - by, 0, "תא פתוח");
         box(no, u.w, u.h ?? f1 - by, d, partsOf("open", u.w, u.n));
+        { const oh = u.h ?? f1 - by, q = openQty(u.w, oh, d); out.open!.push({ no, w: r1(u.w), h: r1(oh), d, qty: q }); out.meters.open += q; }
         return;
       }
       const tall = u.kind === "tall" || u.kind === "tall_oven";
@@ -253,6 +258,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
       box(no, u.w, b.hh, b.d, u.kind === "open" ? n : u.inside?.shelves || 0);
       inside(no, u);
       sidePanels(no, sidesOf(l, at, row, idx), b.d, b.hh, u.color || upperColor, b.y0 + b.hh);
+      if (u.kind === "open" && !(u.recess || u.frame)) { const q = openQty(u.w, b.hh, b.d); out.open!.push({ no, w: r1(u.w), h: r1(b.hh), d: b.d, qty: q }); out.meters.open += q; }
       if (u.kind === "open") { add(0, onCounter(b.y0, h) ? "פתוח על השיש: דפנות, תקרה וגב בלבד, בלי תחתית. מדף ראשון 45 מהשיש" : "מדפים פתוחים"); continue; }
       add(n);
       if (u.kind === "doors") {
@@ -275,12 +281,13 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
     const seq2 = doUpper(w.upper, "upper", letter, name, seq, i);
     doUpper(w.top || [], "top", letter, name, seq2, i);
     for (const p of w.points || []) out.points.push({ wall: name, kind: ({ water: "מים", drain: "ניקוז", power: "חשמל", gas: "גז" } as const)[p.kind], from: p.a, height: p.y });
-    out.meters.base += sumW(w.base, (u) => !["gap", "fridge"].includes(u.kind) && !isTall(u));
+    out.meters.base += sumW(w.base, (u) => !["gap", "fridge", "open"].includes(u.kind) && !isTall(u));
     out.meters.fridge += sumW(w.base, (u) => u.kind === "fridge");
     out.meters.corner += sumW(w.base, (u) => u.kind === "corner");
     out.meters.tall += sumW(w.base, (u) => u.kind !== "gap" && isTall(u));
-    out.meters.upper += sumW(w.upper, (u) => u.kind !== "gap" && u.kind !== "corner");
-    out.meters.top += sumW(w.top || [], (u) => u.kind !== "gap" && u.kind !== "corner");
+    const plainOpen = (u: UpperUnit) => u.kind === "open" && !(u.recess || u.frame);
+    out.meters.upper += sumW(w.upper, (u) => u.kind !== "gap" && u.kind !== "corner" && !plainOpen(u));
+    out.meters.top += sumW(w.top || [], (u) => u.kind !== "gap" && u.kind !== "corner" && !plainOpen(u));
     if (h.plinth > 0) out.meters.plinth += sumW(w.base, (u) => u.kind !== "gap" && u.kind !== "fridge" && u.y === undefined);
     for (const b of corniceBoxes(l, w)) {
       out.meters.cornice += b.w / 100;
@@ -336,6 +343,7 @@ export function describeTakeoff(l: KitchenLayout, rules?: ShopRules) {
     m.counter ? `משטח: ${m.counter} מטר${m.splashArea ? `, חיפוי קיר ${m.splashArea} מ״ר` : ""}` : "",
     m.plinth ? `סוקל: ${m.plinth} מטר` : "",
     m.cornice ? `קרניז: ${m.cornice} מטר` : "",
+    t.open?.length ? `תאים פתוחים (לא כלולים במטר הרץ, מתמחרים בפריט תא פתוח, המחיר בקטלוג לעומק 30, בעומק מעל 30 עד 60 כמות כפולה): ${t.open.map((o) => `${o.no} ${o.w}×${o.h} עומק ${o.d} = ${o.qty}`).join(", ")}, סה״כ ${m.open}. עומק מעל 60 מחיר כפול, להוסיף הערה מודגשת בהצעה` : "",
     t.panels.length ? `חיפויים ודפנות: ${t.panels.map((p) => `${p.name} ${p.w}×${p.h}${p.qty > 1 ? ` (${p.qty})` : ""}`).join(", ")}` : "",
     t.hardware.length ? `פרזול: ${t.hardware.map((x) => `${x.name} ${x.qty}`).join(", ")}` : "",
   ];
@@ -360,6 +368,7 @@ export function planQuantities(l: KitchenLayout, rules: ShopRules = DEFAULT_RULE
     { key: "counter_m", label: "משטח, מטר", value: r2(m.counter), unit: "m" },
     { key: "plinth_m", label: "סוקל, מטר", value: r2(m.plinth), unit: "m" },
     { key: "cornice_m", label: "קרניז, מטר", value: r2(m.cornice), unit: "m" },
+    { key: "open_m", label: "תאים פתוחים לתמחור (רוחב × גובה, כפול בעומק 60)", value: r2(m.open), unit: "m" },
     ...t.hardware.map((h) => ({ key: "hw:" + h.name, label: h.name + ", יחידות", value: h.qty, unit: "u" as const })),
   ];
   return out.filter((q) => q.value > 0 || q.key === "fronts_m");
