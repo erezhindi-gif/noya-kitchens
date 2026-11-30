@@ -446,9 +446,20 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
           const pieces = u.kind === "panel" && u.splits?.length ? panelHeights(u, h).reduce<{ y: number; h: number }[]>((a, ph) => [...a, { y: (a.length ? a[a.length - 1].y + a[a.length - 1].h : u.y ?? frontsFrom(h)), h: ph }], []) : u.kind === "column" ? columnParts(u, h).map((p) => ({ y: p.y0, h: p.h })) : [];
           return pieces.map((p, k) => <text key={`ph${i}-${k}`} x={u.a + 1.5} y={Y(c, p.y + p.h) + f * 0.85} fontSize={f * 0.65} fill={DIM}>{cm(p.h)}</text>);
         })}
-        {hasUpper && <VDim c={c} x={-f * 1.3} y0={h.base} y1={h.upperFrom} t={cm(h.upperFrom - h.base)} />}
-        {hasUpper && <VDim c={c} x={-f * 1.3} y0={h.upperFrom} y1={Math.min(shownTop, h.upperFrom + h.upper)} t={cm(h.upper)} />}
-        {hasTop && (() => { const b = upperBox({ kind: "doors", w: 1 }, h, "top"); return <VDim c={c} x={-f * 1.3} y0={b.y0} y1={Math.min(shownTop, b.y0 + b.hh)} t={cm(b.hh)} />; })()}
+        {/* above the counter: a mark at the bottom and top of every upper and top-row unit on this wall, so the
+            chain shows the heights that are really drawn (not the kitchen's default upper heights) */}
+        {(hasUpper || hasTop) && (() => {
+          const marks = new Set<number>([Math.round(h.base * 10) / 10]);
+          for (const [us, row] of [[upper, "upper"], [top, "top"]] as const) for (const u of us) {
+            if (u.kind === "gap") continue;
+            const b = upperBox(u, h, row);
+            for (const y of [b.y0, Math.min(shownTop, b.y0 + b.hh)]) if (y >= h.base) marks.add(Math.round(y * 10) / 10);
+          }
+          // a unit standing on the counter (an open unit, a shutter cabinet) counts too
+          for (const u of base) if (u.y !== undefined && u.y >= h.base - 1) for (const y of [u.y, Math.min(shownTop, baseUnitTop(u, h))]) if (y >= h.base) marks.add(Math.round(y * 10) / 10);
+          const ys = Array.from(marks).sort((a, b) => a - b);
+          return ys.slice(1).map((y, i) => <VDim key={"vh" + i} c={c} x={-f * 1.3} y0={ys[i]} y1={y} t={cm(y - ys[i])} />);
+        })()}
         {hasTall && <VDim c={c} x={-f * 3.2} y0={0} y1={h.tall} t={cm(h.tall)} />}
       </svg>
     </figure>
