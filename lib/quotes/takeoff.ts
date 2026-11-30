@@ -284,10 +284,18 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
     out.meters.base += sumW(w.base, (u) => !["gap", "fridge", "open"].includes(u.kind) && !isTall(u));
     out.meters.fridge += sumW(w.base, (u) => u.kind === "fridge");
     out.meters.corner += sumW(w.base, (u) => u.kind === "corner");
-    out.meters.tall += sumW(w.base, (u) => u.kind !== "gap" && isTall(u));
+    // Erez counts a tall cabinet's running meters by its HEIGHT (60 wide, 270 high = 2.70), one per door column
+    // (a door is 60 wide at most); a built-in fridge's fronts the same. A unit standing on the counter is counted
+    // by its width, like an upper; so is the cabinet above the fridge (the fridge's width). Open units are priced on
+    // their own (out.open), not in the running meters.
+    const onFloor = (u: BaseUnit) => u.y === undefined || u.y < h.base - 1;
+    out.meters.tall += w.base.filter((u) => u.kind !== "gap" && u.kind !== "open" && isTall(u) && onFloor(u)).reduce((a, u) => a + (baseUnitTop(u, h) / 100) * Math.max(1, Math.ceil(u.w / 60.5)), 0);
+    out.meters.tall += w.base.filter((u) => u.kind === "fridge" && u.fridgeType === "built").reduce((a, u) => a + (h.tall / 100) * Math.max(1, Math.ceil(u.w / 60.5)), 0);
+    out.meters.upper += sumW(w.base, (u) => u.kind !== "gap" && u.kind !== "open" && isTall(u) && !onFloor(u));
     const plainOpen = (u: UpperUnit) => u.kind === "open" && !(u.recess || u.frame);
     out.meters.upper += sumW(w.upper, (u) => u.kind !== "gap" && u.kind !== "corner" && !plainOpen(u));
     out.meters.top += sumW(w.top || [], (u) => u.kind !== "gap" && u.kind !== "corner" && !plainOpen(u));
+    out.meters.top += sumW(w.base, (u) => u.kind === "fridge" && u.fridgeType !== "built" && !!fridgeNiche(u, h).over);
     if (h.plinth > 0) out.meters.plinth += sumW(w.base, (u) => u.kind !== "gap" && u.kind !== "fridge" && u.y === undefined);
     for (const b of corniceBoxes(l, w)) {
       out.meters.cornice += b.w / 100;
@@ -337,7 +345,7 @@ export function describeTakeoff(l: KitchenLayout, rules?: ShopRules) {
   const t = takeoff(l, rules), m = t.meters;
   const rows = [
     hasCounter(l)
-      ? `מטבח, מטר רץ: תחתון ${m.base}${m.corner ? ` (כולל פינות ${m.corner}, כל פינה נספרת בשני הקירות)` : ""}, ארונות גבוהים ${m.tall}, עליון ${m.upper}${m.top ? `, שורה עליונה ${m.top}` : ""}${m.fridge ? `. מקום למקרר ${m.fridge}, לא נספר` : ""}`
+      ? `מטבח, מטר רץ: תחתון ${m.base}${m.corner ? ` (כולל פינות ${m.corner}, כל פינה נספרת בשני הקירות)` : ""}, ארונות גבוהים ${m.tall} (לפי הגובה של כל ארון גבוה), עליון ${m.upper}${m.top ? `, שורה עליונה ${m.top} (כולל הארון מעל המקרר לפי רוחב המקרר)` : ""}${m.fridge ? `. המקרר עצמו (${m.fridge}) לא נספר` : ""}`
       : `ארון קיר או קיר טלוויזיה, מטר רבוע: חזיתות ${m.frontsArea}${m.panelsArea ? `, חיפויים ופאנלים ${m.panelsArea}` : ""}`,
     `שטח חזיתות בפועל: ${m.frontsArea} מ״ר`,
     m.counter ? `משטח: ${m.counter} מטר${m.splashArea ? `, חיפוי קיר ${m.splashArea} מ״ר` : ""}` : "",
@@ -360,7 +368,7 @@ export function planQuantities(l: KitchenLayout, rules: ShopRules = DEFAULT_RULE
   const out: PlanQty[] = [
     { key: "fronts_m", label: "חזיתות, מטר רץ (תחתון, גבוהים, עליון ושורה עליונה)", value: r2(m.base + m.tall + m.upper + m.top), unit: "m" },
     { key: "base_m", label: "ארונות תחתונים, מטר רץ", value: r2(m.base), unit: "m" },
-    { key: "tall_m", label: "ארונות גבוהים, מטר רץ", value: r2(m.tall), unit: "m" },
+    { key: "tall_m", label: "ארונות גבוהים, מטר רץ לפי גובה", value: r2(m.tall), unit: "m" },
     { key: "upper_m", label: "ארונות עליונים, מטר רץ", value: r2(m.upper), unit: "m" },
     { key: "top_m", label: "שורה עליונה, מטר רץ", value: r2(m.top), unit: "m" },
     { key: "fronts_m2", label: "שטח חזיתות, מ״ר", value: r2(m.frontsArea), unit: "m2" },
