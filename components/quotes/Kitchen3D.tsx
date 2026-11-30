@@ -192,6 +192,9 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
     return m;
   };
   /** A door or drawer front with its handle; (x0,y0) is its lower-left corner on the run's face at depth z. */
+  // Erez's rule: with integral handles, the fronts above the fridge line (over the fridge, over the microwave, the
+  // uppers and the top row) and the pantry doors get no grip, they open by push; a bar handle stays as it was
+  const push = <S,>(side: S) => (grip ? undefined : side);
   const frontPanel = (p: T.Object3D, mat: T.Material, x0: number, y0: number, w: number, hh: number, z: number, side: "top" | "bottom" | "mid" | "mid-r" | undefined, ref?: string, glass?: string) => {
     if (showInside) return; // the view with the fronts off, to see what's in the cabinets
     // "mid-r": a tall door's handle on its right edge (away from a wall on the left)
@@ -447,7 +450,7 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
           sidePanels(p, mats.front, sidesOf(l, atNum, "base", idx), x, w, 0, nn.top, depth);
           if (nn.over) {
             body(p, mats.carcass, fx, nn.over.y0, fw, nn.over.hh, depth);
-            frontPanel(p, matOf(u.fronts?.[0], mats.front), fx, nn.over.y0, fw, nn.over.hh, depth, "bottom", r(0));
+            frontPanel(p, matOf(u.fronts?.[0], mats.front), fx, nn.over.y0, fw, nn.over.hh, depth, push("bottom" as const), r(0));
           }
         }
         // a real fridge: one or two columns (a wide one is two), freezer below, bar handles, a small display
@@ -539,7 +542,7 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
           // above the fridge line the grip is at the door's bottom, in one line with the cabinet over the fridge
           // the handle is never on the wall side
           const midSide = tallHandleRight(l, atNum, idx) ? "mid-r" : "mid";
-          ds.forEach((dh, i) => { frontPanel(p, fm(ds.length - 1 - i), x, yy, w, dh, zz, ds.length === 2 && i === 1 ? "bottom" : midSide, r(ds.length - 1 - i)); yy += dh; });
+          ds.forEach((dh, i) => { frontPanel(p, fm(ds.length - 1 - i), x, yy, w, dh, zz, push(ds.length === 2 && i === 1 ? "bottom" : midSide), r(ds.length - 1 - i)); yy += dh; });
           break;
         }
         case "tall_oven": {
@@ -548,7 +551,7 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
           for (let i = 0; i < t.drawers; i++) frontPanel(p, fm(t.drawers - 1 - i), x, t.d0 + i * dh, w, dh, z, "top", r(t.drawers - 1 - i));
           oven(p, x, t.d1, w, t.o1 - t.d1, z);
           if (t.m1 > t.o1 + 2) frontPanel(p, fm(t.drawers), x, t.o1, w, t.m1 - t.o1, z, "bottom", r(t.drawers));
-          if (t.rest) frontPanel(p, fm(t.drawers + 1), x, t.m1, w, top - t.m1, z, "bottom", r(t.drawers + 1));
+          if (t.rest) frontPanel(p, fm(t.drawers + 1), x, t.m1, w, top - t.m1, z, push("bottom" as const), r(t.drawers + 1));
           break;
         }
       }
@@ -614,8 +617,8 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
       body(p, mats.upperCarcass, x, y0, w, uh, d, u);
       sidePanels(p, matOf(u.color, mats.upper), sidesOf(l, Number(at), row, idx), x, w, y0, uh, d);
       const um = unitMats(u, mats.upper);
-      if (u.kind === "doors") for (let i = 0; i < n; i++) frontPanel(p, um(i), x + (i * w) / n, y0, w / n, uh, d, "bottom", r(i), u.glass);
-      else for (let i = 0; i < n; i++) frontPanel(p, um(n - 1 - i), x, y0 + (i * uh) / n, w, uh / n, d, "bottom", r(n - 1 - i));
+      if (u.kind === "doors") for (let i = 0; i < n; i++) frontPanel(p, um(i), x + (i * w) / n, y0, w / n, uh, d, push("bottom" as const), r(i), u.glass);
+      else for (let i = 0; i < n; i++) frontPanel(p, um(n - 1 - i), x, y0 + (i * uh) / n, w, uh / n, d, push("bottom" as const), r(n - 1 - i));
     }
   };
 

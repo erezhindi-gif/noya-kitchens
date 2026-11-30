@@ -24,6 +24,10 @@ const isDark = (hex: string) => {
   return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 < 120;
 };
 
+/** Erez's rule: with integral handles, the fronts above the fridge line (over the fridge, over the microwave, the uppers
+ *  and the top row) and the pantry doors get no grip, they open by push; a bar handle stays where it was */
+const push = <S,>(c: Ctx, side: S) => (c.grip ? undefined : side);
+
 /** y in the SVG for a height above the floor */
 const Y = (c: Ctx, cm: number) => c.top - cm;
 
@@ -91,16 +95,16 @@ const Label = ({ c, x, y, t, light }: { c: Ctx; x: number; y: number; t: string;
 
 /** doors side by side; the handle sits on the inner edges */
 /** doors side by side; fills = a color per door (left to right), else fill */
-function Doors({ c, x, y0, w, h, n, fill, fills = [], at, r, glass }: { c: Ctx; x: number; y0: number; w: number; h: number; n: number; fill: string; fills?: (string | undefined)[]; at: "top" | "bottom"; r: string; glass?: string }) {
+function Doors({ c, x, y0, w, h, n, fill, fills = [], at, r, glass }: { c: Ctx; x: number; y0: number; w: number; h: number; n: number; fill: string; fills?: (string | undefined)[]; at?: "top" | "bottom"; r: string; glass?: string }) {
   const dw = w / n;
   return <>{Array.from({ length: n }, (_, i) => <Front key={i} c={c} x={x + i * dw} y0={y0} w={dw} h={h} fill={fills[i] || fill} handle={at} r={`${r}.${i}`} glass={glass} />)}</>;
 }
 /** fronts one above the other; fills = a color per front (top to bottom), else fill */
-function Stack({ c, x, y0, w, h, n, fill, fills = [], handle = "top", r, set = false }: { c: Ctx; x: number; y0: number; w: number; h: number; n: number; fill: string; fills?: (string | undefined)[]; handle?: "top" | "mid" | "bottom"; r: string; /** a drawer set: bottom and middle 30, top what is left */ set?: boolean }) {
+function Stack({ c, x, y0, w, h, n, fill, fills = [], handle = "top", r, set = false }: { c: Ctx; x: number; y0: number; w: number; h: number; n: number; fill: string; fills?: (string | undefined)[]; handle?: "top" | "mid" | "bottom" | null; r: string; /** a drawer set: bottom and middle 30, top what is left */ set?: boolean }) {
   // fronts are numbered from the top
   const hs = set ? drawerHeights(n, h) : Array.from({ length: n }, () => h / n);
   let top = y0 + h;
-  return <>{hs.slice().reverse().map((dh, i) => { top -= dh; return <Front key={i} c={c} x={x} y0={top} w={w} h={dh} fill={fills[i] || fill} handle={handle} r={`${r}.${i}`} />; })}</>;
+  return <>{hs.slice().reverse().map((dh, i) => { top -= dh; return <Front key={i} c={c} x={x} y0={top} w={w} h={dh} fill={fills[i] || fill} handle={handle ?? undefined} r={`${r}.${i}`} />; })}</>;
 }
 
 /** A niche seen from the front: the frame around a recessed back */
@@ -205,7 +209,7 @@ function BaseShape({ c, u, x, units, index, at }: { c: Ctx; u: BaseUnit; x: numb
       const freezer = fh * 0.36;
       return (
         <>
-          {!built && nn.over && <Front c={c} x={fx} y0={nn.over.y0} w={fw} h={nn.over.hh} fill={pf[0] || fr} handle="bottom" r={`${r}.0`} />}
+          {!built && nn.over && <Front c={c} x={fx} y0={nn.over.y0} w={fw} h={nn.over.hh} fill={pf[0] || fr} handle={push(c, "bottom" as const)} r={`${r}.0`} />}
           <rect data-front={`${r}.-1`} x={fx + 0.3} y={Y(c, fh)} width={fw - 0.6} height={fh} fill={body} stroke={LINE} strokeWidth={0.35} />
           <line x1={fx + 0.3} x2={fx + fw - 0.3} y1={Y(c, freezer)} y2={Y(c, freezer)} stroke={LINE} strokeWidth={0.5} />
           <line x1={fx + 5} x2={fx + 5} y1={Y(c, freezer + 45)} y2={Y(c, freezer + 10)} stroke="#8b9094" strokeWidth={1.4} strokeLinecap="round" />
@@ -218,7 +222,7 @@ function BaseShape({ c, u, x, units, index, at }: { c: Ctx; u: BaseUnit; x: numb
       // doors up to the fridge line and above it; fronts are numbered from the top
       const ds = tallDoors(u, h);
       let yy = by;
-      return <>{plinth}{ds.map((dh, i) => { const y = yy; yy += dh; const k = ds.length - 1 - i; return <Front key={i} c={c} x={x} y0={y} w={u.w} h={dh} fill={pf[k] || fr} handle={ds.length === 2 && i === 1 ? "bottom" : tallHandleRight(c.layout, at === "island" ? "island" : Number(at), index) ? "side-r" : "side-l"} r={`${r}.${k}`} />; })}</>;
+      return <>{plinth}{ds.map((dh, i) => { const y = yy; yy += dh; const k = ds.length - 1 - i; return <Front key={i} c={c} x={x} y0={y} w={u.w} h={dh} fill={pf[k] || fr} handle={push(c, ds.length === 2 && i === 1 ? "bottom" : tallHandleRight(c.layout, at === "island" ? "island" : Number(at), index) ? "side-r" : "side-l")} r={`${r}.${k}`} />; })}</>;
     }
     case "tall_oven": {
       const t = tallOvenParts(u, h);
@@ -230,7 +234,7 @@ function BaseShape({ c, u, x, units, index, at }: { c: Ctx; u: BaseUnit; x: numb
           <Label c={c} x={mid} y={Y(c, (t.d1 + t.o1) / 2)} t="תנור" light />
           {t.m1 > t.o1 + 2 && <Front c={c} x={x} y0={t.o1} w={u.w} h={t.m1 - t.o1} fill={pf[t.drawers] || fr} handle="bottom" r={`${r}.${t.drawers}`} />}
           {t.m1 > t.o1 + 2 && <Label c={c} x={mid} y={Y(c, (t.o1 + t.m1) / 2)} t="מיקרו" light={isDark(pf[t.drawers] || fr)} />}
-          {t.rest && <Front c={c} x={x} y0={t.m1} w={u.w} h={h.tall - t.m1} fill={pf[t.drawers + 1] || fr} handle="bottom" r={`${r}.${t.drawers + 1}`} />}
+          {t.rest && <Front c={c} x={x} y0={t.m1} w={u.w} h={h.tall - t.m1} fill={pf[t.drawers + 1] || fr} handle={push(c, "bottom" as const)} r={`${r}.${t.drawers + 1}`} />}
         </>
       );
     }
@@ -259,11 +263,11 @@ function upperFront(c: Ctx, u: UpperUnit, x: number, y0: number, uh: number, n: 
     case "corner":
       return <><Hatch c={c} x={x} y0={y0} w={u.w} h={uh} /><Cross c={c} x={x} y0={y0} w={u.w} h={uh} /></>;
     case "doors":
-      return <Doors c={c} x={x} y0={y0} w={u.w} h={uh} n={n} fill={fu} fills={pf} at="bottom" r={r} glass={u.glass} />;
+      return <Doors c={c} x={x} y0={y0} w={u.w} h={uh} n={n} fill={fu} fills={pf} at={push(c, "bottom" as const)} r={r} glass={u.glass} />;
     case "shelf":
       return <g>{Array.from({ length: n }, (_, i) => <rect key={i} data-front={`${r}.-1`} x={x + 0.3} y={Y(c, y0 + (uh * i) / n + (u.frame ?? 4))} width={u.w - 0.6} height={u.frame ?? 4} fill={fu} stroke={LINE} strokeWidth={0.35} />)}</g>;
     case "lift":
-      return <Stack c={c} x={x} y0={y0} w={u.w} h={uh} n={n} fill={fu} fills={pf} handle="bottom" r={r} />;
+      return <Stack c={c} x={x} y0={y0} w={u.w} h={uh} n={n} fill={fu} fills={pf} handle={push(c, "bottom" as const) ?? null} r={r} />;
     case "open":
       if (u.recess || u.frame) return <Niche c={c} x={x} y0={y0} w={u.w} h={uh} frame={u.frame ?? 2} fill={fu} r={`${r}.-1`} n={n} label={`נישה ${cm(uh)}`} tv={u.tv} tvGap={u.tvGap} />;
       return (

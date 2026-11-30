@@ -735,7 +735,8 @@ export function tallOvenParts(u: BaseUnit, h: LayoutHeights) {
 /** The doors of a tall cabinet, bottom up: up to the fridge line and above it (unless a number of doors was set) */
 export function tallDoors(u: BaseUnit, h: LayoutHeights) {
   const by = u.y ?? frontsFrom(h), top = baseUnitTop(u, h), n = partsOf(u.kind, u.w, u.n);
-  if (u.n === undefined && u.h === undefined && lineFits(by, top)) return [FRIDGE_LINE - by, top - FRIDGE_LINE];
+  // a pantry of two doors always splits at the fridge line, even when n: 2 was written out
+  if ((u.n === undefined || u.n === 2) && u.h === undefined && lineFits(by, top)) return [FRIDGE_LINE - by, top - FRIDGE_LINE];
   return Array.from({ length: n }, () => (top - by) / n);
 }
 
