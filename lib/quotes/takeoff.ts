@@ -284,13 +284,13 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
     out.meters.base += sumW(w.base, (u) => !["gap", "fridge", "open"].includes(u.kind) && !isTall(u));
     out.meters.fridge += sumW(w.base, (u) => u.kind === "fridge");
     out.meters.corner += sumW(w.base, (u) => u.kind === "corner");
-    // Erez counts a tall cabinet's running meters by its HEIGHT (60 wide, 270 high = 2.70), one per door column
-    // (a door is 60 wide at most); a built-in fridge's fronts the same. A unit standing on the counter is counted
+    // Erez counts a tall cabinet's running meters by its HEIGHT, once per unit whatever its width (a 95 wide pantry
+    // 270 high = 2.70; two 45 wide units = 2.70 twice); a built-in fridge's fronts the same. A unit standing on the counter is counted
     // by its width, like an upper; so is the cabinet above the fridge (the fridge's width). Open units are priced on
     // their own (out.open), not in the running meters.
     const onFloor = (u: BaseUnit) => u.y === undefined || u.y < h.base - 1;
-    out.meters.tall += w.base.filter((u) => u.kind !== "gap" && u.kind !== "open" && isTall(u) && onFloor(u)).reduce((a, u) => a + (baseUnitTop(u, h) / 100) * Math.max(1, Math.ceil(u.w / 60.5)), 0);
-    out.meters.tall += w.base.filter((u) => u.kind === "fridge" && u.fridgeType === "built").reduce((a, u) => a + (h.tall / 100) * Math.max(1, Math.ceil(u.w / 60.5)), 0);
+    out.meters.tall += w.base.filter((u) => u.kind !== "gap" && u.kind !== "open" && isTall(u) && onFloor(u)).reduce((a, u) => a + baseUnitTop(u, h) / 100, 0);
+    out.meters.tall += w.base.filter((u) => u.kind === "fridge" && u.fridgeType === "built").reduce((a) => a + h.tall / 100, 0);
     out.meters.upper += sumW(w.base, (u) => u.kind !== "gap" && u.kind !== "open" && isTall(u) && !onFloor(u));
     const plainOpen = (u: UpperUnit) => u.kind === "open" && !(u.recess || u.frame);
     out.meters.upper += sumW(w.upper, (u) => u.kind !== "gap" && u.kind !== "corner" && !plainOpen(u));
