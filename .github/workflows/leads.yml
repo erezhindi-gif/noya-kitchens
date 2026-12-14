@@ -1,9 +1,9 @@
-# Every 10 minutes: asks the site to bring in quote requests labeled in Gmail (and send the auto-reply).
+# Once a day at 7:00 Israel time (05:00 UTC; 08:00 in summer time): asks the site to bring in quote requests labeled in Gmail (and send the auto-reply).
 # Runs on GitHub, so it works with every computer off.
 name: Quote requests from Gmail
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0 5 * * *"
   workflow_dispatch:
 jobs:
   sync:
