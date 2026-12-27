@@ -284,10 +284,10 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
       .map((u) => u as Record<string, unknown>)
       .filter((u) => u && kinds.includes(u.kind as K))
       .map((u) => ({
-        kind: u.kind as K, w: num(u.w, u.kind === "gap" ? 0.5 : 5, 400, 60), ...(u.n ? { n: num(u.n, 1, 8, 1) } : u.n === 0 && u.kind === "open" ? { n: 0 } : {}),
+        kind: u.kind as K, w: num(u.w, u.kind === "gap" ? 0.5 : u.kind === "open" ? 2 : 5, 400, 60), ...(u.n ? { n: num(u.n, 1, 8, 1) } : u.n === 0 && u.kind === "open" ? { n: 0 } : {}),
         ...(typeof u.color === "string" && u.color.trim() ? { color: u.color.trim().slice(0, 30) } : {}),
         ...(Array.isArray(u.fronts) && u.fronts.some((f: unknown) => typeof f === "string" && f) ? { fronts: (u.fronts as unknown[]).slice(0, 8).map((f) => (typeof f === "string" ? f.slice(0, 30) : "")) } : {}),
-        ...(u.d ? { d: num(u.d, 5, 120, 35) } : {}), ...(u.h ? { h: num(u.h, 5, 300, 70) } : {}),
+        ...(u.d ? { d: num(u.d, 5, u.kind === "open" ? 200 : 120, 35) } : {}), ...(u.h ? { h: num(u.h, u.kind === "open" ? 2 : 5, 300, 70) } : {}),
         ...(u.y !== undefined && u.y !== null && u.y !== "" ? { y: num(u.y, 0, 400, 145) } : {}),
         ...(u.recess ? { recess: num(u.recess, 0.5, 120, 10) } : {}), ...(u.frame ? { frame: num(u.frame, 0.5, 30, 2) } : {}),
         ...(u.tv ? { tv: true, ...(u.tvGap !== undefined ? { tvGap: num(u.tvGap, 0, 60, 4) } : {}) } : {}),
@@ -634,7 +634,17 @@ export function sidesOf(l: KitchenLayout, at: number | "island", row: "base" | U
     const cs = all.filter((o) => Math.abs(o[side] - x) < 0.6 && o.y0 > start + 1 && o.y0 < mine.y1 - 1 && o.dd >= mine.dd - 2);
     return cs.length ? cs.reduce((m, o) => (o.y0 < m.y0 ? o : m)) : undefined;
   };
-  const left = !wallAtLeft && !covered(a, "b"), right = !wallAtRight && !covered(b, "a");
+  // Erez: a panel only hides a side that is open. An open unit as deep as this one, standing beside it from the counter
+  // to its top, has a side of its own there, so no second panel
+  const closed = (x: number, side: "a" | "b") => {
+    const y = from(x, side) ?? mine.y0;
+    return [...placed(upper), ...placed(top)].some((o) => {
+      if (o.kind !== "open" || Math.abs((side === "a" ? o.a : o.a + o.w) - x) >= 0.6) return false;
+      const b0 = upperBox(o, h, "upper");
+      return b0.y0 <= y + 1 && b0.y0 + b0.hh >= mine.y1 - 1 && b0.d >= mine.dd - 2;
+    });
+  };
+  const left = !wallAtLeft && !covered(a, "b") && !closed(a, "b"), right = !wallAtRight && !covered(b, "a") && !closed(b, "a");
   const lf = left ? from(a, "b") : undefined, rf = right ? from(b, "a") : undefined;
   const lt = left ? to(a, "b", lf ?? mine.y0) : undefined, rt = right ? to(b, "a", rf ?? mine.y0) : undefined;
   return {
@@ -659,6 +669,13 @@ export function counterSpansOver(l: KitchenLayout, at: number | "island", units:
 
 /** Erez's filler where a cabinet meets a wall ("הלבשה"): 2 cm, the cabinet is built 2 cm narrower */
 export const WALL_FILLER = 2;
+export const fillerColor = (u: { kind: string; color?: string }) => (u.kind === "open" ? undefined : u.color);
+/** a hanging open unit's own place, beside the filler (it has a frame that shows, so it is drawn narrower) */
+export function besideFiller<U extends UpperUnit & { a: number }>(l: KitchenLayout, at: number, row: UpperRow, index: number, u: U): U {
+  if (u.kind !== "open") return u;
+  const s = wallSides(l, at, row, index);
+  return { ...u, a: u.a + (s.left ? WALL_FILLER : 0), w: u.w - (s.left ? WALL_FILLER : 0) - (s.right ? WALL_FILLER : 0) };
+}
 /** the wall fillers of one wall, to draw: where, from what height to what height, how deep, and the unit's color */
 export function wallFillers(l: KitchenLayout, at: number) {
   const h = heightsOf(l), wall = l.walls[at], out: { x: number; y0: number; y1: number; d: number; color?: string; upper: boolean; /** the seam between the filler and the door */ edge: number }[] = [];
@@ -675,8 +692,8 @@ export function wallFillers(l: KitchenLayout, at: number) {
     const s = wallSides(l, at, row, i);
     if (!s.left && !s.right) return;
     const b = upperBox(u, h, row);
-    if (s.left) out.push({ x: u.a, y0: b.y0, y1: b.y0 + b.hh, d: b.d, color: u.color, upper: true, edge: u.a + WALL_FILLER });
-    if (s.right) out.push({ x: u.a + u.w - WALL_FILLER, y0: b.y0, y1: b.y0 + b.hh, d: b.d, color: u.color, upper: true, edge: u.a + u.w - WALL_FILLER });
+    if (s.left) out.push({ x: u.a, y0: b.y0, y1: b.y0 + b.hh, d: b.d, color: fillerColor(u), upper: true, edge: u.a + WALL_FILLER });
+    if (s.right) out.push({ x: u.a + u.w - WALL_FILLER, y0: b.y0, y1: b.y0 + b.hh, d: b.d, color: fillerColor(u), upper: true, edge: u.a + u.w - WALL_FILLER });
   }));
   return out;
 }
@@ -698,14 +715,15 @@ export const tallHandleRight = (l: KitchenLayout, at: number | "island", index: 
 /** Erez: a tall door's handle is one meter above the floor (a door higher up keeps it in its middle) */
 export const sideHandleY = (y0: number, hh: number) => (y0 < 40 && y0 + hh > 140 ? 100 : y0 + hh / 2);
 
-/** which sides of a unit stand against a wall and get the filler (not gaps, corners, hoods, open shelves, panels or a fridge niche) */
+/** which sides of a unit stand against a wall and get the filler (not gaps, corners, hoods, shelves, panels, a standing open unit or a fridge niche). Erez: a hanging open unit
+ *  gets it too, in the color of the kitchen and not of the unit, down to the counter */
 export function wallSides(l: KitchenLayout, at: number | "island", row: "base" | UpperRow, index: number) {
   const none = { left: false, right: false };
   if (at === "island") return none;
   const wall = l.walls[at];
   const list = (row === "base" ? wall.base : row === "upper" ? wall.upper : wall.top || []) as (BaseUnit | UpperUnit)[];
   const u = list[index] as (BaseUnit & UpperUnit) | undefined;
-  if (!u || ["gap", "corner", "hood", "shelf", "panel", "open", "fridge"].includes(u.kind as string)) return none;
+  if (!u || ["gap", "corner", "hood", "shelf", "panel", "fridge"].includes(u.kind as string) || (u.kind === "open" && row === "base")) return none;
   const me = placed<{ w: number }>(list)[index];
   const a = me.a, b = me.a + me.w;
   return {

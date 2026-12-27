@@ -3,7 +3,7 @@
 // as the drawing. The building rules below are defaults Erez can change in the settings.
 import { polymerOf } from "./polymer";
 import {
-  type Sides, BASE_LABEL, PART_LABEL, UPPER_LABEL, applianceText, baseUnitTop, colorName, columnParts, cornerPart, corniceBoxes, frontsFrom, hasCounter, heightsOf, panelHeights, partsOf, placed, sidesOf, tallOvenParts, tallDoors, drawerHeights, onCounter, tvSize, upperBox, wallName, SIDE_PANEL, FRONT_THICK, fridgeNiche, wallSides, WALL_FILLER, islandEnds, islandExtras, islandSeat,
+  type Sides, BASE_LABEL, PART_LABEL, UPPER_LABEL, applianceText, baseUnitTop, colorName, fillerColor, columnParts, cornerPart, corniceBoxes, frontsFrom, hasCounter, heightsOf, panelHeights, partsOf, placed, sidesOf, tallOvenParts, tallDoors, drawerHeights, onCounter, tvSize, upperBox, wallName, SIDE_PANEL, FRONT_THICK, fridgeNiche, wallSides, WALL_FILLER, islandEnds, islandExtras, islandSeat,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperUnit,
 } from "./layout";
 
@@ -245,7 +245,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
       const no = `${letter}${++seq}`, b = upperBox(u0, h, row), label = UPPER_LABEL[u0.kind], rowName = row === "upper" ? "עליון" : "שורה עליונה";
       // against a wall: a 2 cm filler on that side, and the cabinet is built that much narrower
       const ws = wallSides(l, at, row, idx), wn = (ws.left ? 1 : 0) + (ws.right ? 1 : 0);
-      if (wn) out.panels.push({ of: no, name: `הלבשה לקיר ${WALL_FILLER} ס״מ`, w: r1(b.d + FRONT_THICK), h: r1(b.hh), qty: wn, color: colorName(u0.color || upperColor) });
+      if (wn) out.panels.push({ of: no, name: `הלבשה לקיר ${WALL_FILLER} ס״מ`, w: r1(b.d + FRONT_THICK), h: r1(b.hh), qty: wn, color: colorName(fillerColor(u0) || upperColor) });
       const u = wn ? { ...u0, a: u0.a + (ws.left ? WALL_FILLER : 0), w: r1(u0.w - wn * WALL_FILLER) } : u0;
       const n = partsOf(u.kind, u.w, u.n, true);
       const add = (fronts: number, note = "") => out.cabinets.push({ no, wall, row: rowName, kind: label, from: u.a, bottom: b.y0, w: u.w, h: b.hh, d: b.d, fronts, note });

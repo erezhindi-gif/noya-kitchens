@@ -4,7 +4,7 @@
 import "./plan.css";
 import { polymerDecor, polymerOf, type PolymerModel } from "@/lib/quotes/polymer";
 import {
-  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, counterSpans, counterSpansOver, wallFillers, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
+  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
   type BaseUnit, type LayoutWall, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
   fridgeNiche, FRIDGE_BLACK,
 } from "@/lib/quotes/layout";
@@ -119,7 +119,7 @@ function Niche({ c, x, y0, w, h, frame, fill, r, n = 0, label, tv, tvGap }: { c:
         return <line key={i} x1={x + frame} x2={x + w - frame} y1={yy} y2={yy} stroke={LINE} strokeWidth={0.8} />;
       })}
       {screen && <rect x={x + (w - screen.w) / 2} y={Y(c, y0 + h / 2) - screen.h / 2} width={screen.w} height={screen.h} fill="#111" />}
-      <Label c={c} x={x + w / 2} y={Y(c, y0 + h / 2)} t={screen ? `טלוויזיה ${cm(screen.w)} על ${cm(screen.h)}` : label} light={!!screen} />
+      {(screen || (w >= 15 && h >= 10)) && <Label c={c} x={x + w / 2} y={Y(c, y0 + h / 2)} t={screen ? `טלוויזיה ${cm(screen.w)} על ${cm(screen.h)}` : label} light={!!screen} />}
     </g>
   );
 }
@@ -246,7 +246,8 @@ function UpperShape({ c, u, x, row, depthTag, r }: { c: Ctx; u: UpperUnit; x: nu
   const n = partsOf(u.kind, u.w, u.n, true);
   const shape = upperFront(c, u, x, y0, uh, n, r);
   // when depths differ on a wall, each cabinet says how deep it is
-  if (!shape || !depthTag || u.kind === "hood" || u.kind === "corner") return shape;
+  // (a thin board has no room for a label)
+  if (!shape || !depthTag || u.kind === "hood" || u.kind === "corner" || u.w < 15 || uh < 10) return shape;
   return (
     <g>
       {shape}
@@ -362,6 +363,7 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
   const left = f * (hasTall ? 4.6 : 3.2), right = f * 1.2, topPad = f * (hasTop ? 3 : 1.6), bottom = f * 4.4;
   const vb = `${-left} ${-topPad} ${length + left + right} ${shownTop + topPad + bottom}`;
   const pb = placed(base), pu = placed(upper), pt = placed(top);
+  const drawn = <U extends UpperUnit & { a: number }>(u: U, row: UpperRow, i: number) => (!island && Number.isFinite(Number(at)) ? besideFiller(layout, Number(at), row, i, u) : u);
   const spans = counterSpansOver(layout, at === "island" ? "island" : Number(at), base, h.depth);
   return (
     <figure className="nqp-fig">
@@ -388,8 +390,8 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
         {(wall?.obstacles || []).map((o, i) => o.kind === "column"
           ? <rect key={"ob" + i} x={o.a} y={0} width={o.w} height={shownTop} fill="url(#nqp-hatch)" stroke={INK} strokeWidth={0.8} />
           : <rect key={"ob" + i} x={o.a} y={Y(c, h.ceiling)} width={o.w} height={Math.max(0, h.ceiling >= shownTop ? beamHeight(o) - (h.ceiling - shownTop) : beamHeight(o))} fill="url(#nqp-hatch)" stroke={INK} strokeWidth={0.8} />)}
-        {pu.map((u, i) => <UpperShape key={"u" + i} c={c} u={u} x={u.a} row="upper" depthTag={depthTag} r={`${at}.upper.${i}`} />)}
-        {pt.map((u, i) => <UpperShape key={"t" + i} c={c} u={u} x={u.a} row="top" depthTag={depthTag} r={`${at}.top.${i}`} />)}
+        {pu.map((u0, i) => { const u = drawn(u0, "upper", i); return <UpperShape key={"u" + i} c={c} u={u} x={u.a} row="upper" depthTag={depthTag} r={`${at}.upper.${i}`} />; })}
+        {pt.map((u0, i) => { const u = drawn(u0, "top", i); return <UpperShape key={"t" + i} c={c} u={u} x={u.a} row="top" depthTag={depthTag} r={`${at}.top.${i}`} />; })}
         {pb.map((u, i) => <BaseShape key={"b" + i} c={c} u={u} x={u.a} units={base} index={i} at={at} />)}
         {!island && corniceBoxes(layout, { length, base, upper, top }).map((b, i) => <rect key={"cn" + i} x={b.a} y={Y(c, Math.min(shownTop, b.y + b.h))} width={b.w} height={Math.max(0, Math.min(shownTop, b.y + b.h) - b.y)} fill={c.front} stroke={LINE} strokeWidth={0.4} />)}
         {!island && wall && Number.isFinite(Number(at)) && wallFillers(layout, Number(at)).map((f, i) => (
