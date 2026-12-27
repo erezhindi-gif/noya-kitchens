@@ -39,11 +39,14 @@ async function oneSheet(blobs: Blob[]): Promise<Blob> {
   return new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error("canvas"))), "image/png"));
 }
 
-export function PlansView({ data, onOpen, onNew, onQuote, onOpenQuote, onDelete }: {
-  data: AppData; onOpen: (id: string) => void; onNew: () => void; onQuote: (p: Plan) => void; onOpenQuote: (id: string) => void; onDelete: (id: string) => void;
+export function PlansView({ data, updPlan, onOpen, onNew, onQuote, onOpenQuote, onDelete }: {
+  data: AppData; updPlan: (id: string, fn: (p: Plan) => void) => void; onOpen: (id: string) => void; onNew: () => void; onQuote: (p: Plan) => void; onOpenQuote: (id: string) => void; onDelete: (id: string) => void;
 }) {
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
-  const plans = [...data.plans].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
+  // the order as the list opened: a click on a plan here must not make it jump to the top
+  const [stamp] = useState(() => new Map(data.plans.map((p) => [p.id, p.updatedAt || p.createdAt])));
+  const when = (p: Plan) => stamp.get(p.id) || p.updatedAt || p.createdAt;
+  const plans = [...data.plans].sort((a, b) => when(b).localeCompare(when(a)));
   return (
     <>
       <div className="nq-head">
@@ -74,10 +77,10 @@ export function PlansView({ data, onOpen, onNew, onQuote, onOpenQuote, onDelete 
                   </div>
                 </div>
                 <span className="nq-pills">
-                  {p.clientView === "blocked" && <span className="nq-pill nq-exp">חסום ללקוח</span>}
                   <span className={`nq-pill ${q ? "nq-st-sent" : "nq-st-draft"}`}>{q ? `הצעה ${qnum(q)}` : "בלי הצעה"}</span>
                 </span>
               </div>
+              <ClientViewRow plan={p} upd={(fn) => updPlan(p.id, fn)} />
               <div className="nq-lead-acts">
                 <button className="nq-btn sm pri" onClick={() => onOpen(p.id)}>פתח תכנון</button>
                 {q
@@ -421,6 +424,19 @@ export function ClientViewPick({ plan: p, upd }: { plan: Plan; upd: (fn: (p: Pla
           ? "הלקוח מסובב את המטבח בתלת-ממד, בלי השרטוטים והמידות. כך גם ב-PDF ובהצעה."
           : "הלקוח מסובב את המטבח בתלת-ממד ורואה את השרטוטים עם המידות. כך גם ב-PDF ובהצעה."}</div>
     </>
+  );
+}
+
+/** The same choice on one line, for the lists of quotes and plans. */
+export function ClientViewRow({ plan: p, upd }: { plan: Plan; upd: (fn: (p: Plan) => void) => void }) {
+  return (
+    <div className="nq-cview" role="group" aria-label="מה הלקוח רואה בתכנון" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <span>הלקוח רואה בתכנון:</span>
+      {([["", "הכול עם מידות"], ["3d", "רק תלת-ממד"], ["blocked", "🔒 חסום"]] as const).map(([v, name]) => (
+        <button key={v} type="button" aria-pressed={(p.clientView || "") === v} className={v === "blocked" ? "lock" : undefined}
+          onClick={() => upd((x) => { if (v) x.clientView = v; else delete x.clientView; })}>{name}</button>
+      ))}
+    </div>
   );
 }
 

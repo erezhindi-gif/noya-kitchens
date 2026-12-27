@@ -91,6 +91,12 @@
 .nq-qrow .c span { font-size: 13px; color: var(--muted); }
 .nq-qrow .d b { color: var(--ink); font-weight: 600; white-space: nowrap; }
 .nq-qrow .t { font-weight: 700; }
+/* what the client sees of the plan, one line in the lists */
+.nq-cview { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: default; }
+.nq-cview button { font: inherit; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+.nq-cview button:hover { border-color: var(--gold); }
+.nq-cview button[aria-pressed="true"] { background: var(--gold-soft); border-color: var(--gold); color: var(--ink); font-weight: 600; }
+.nq-cview button.lock[aria-pressed="true"] { background: #fbe9e7; border-color: var(--bad); color: var(--bad); }
 @media (max-width: 760px) {
   .nq-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nq-qrow { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }

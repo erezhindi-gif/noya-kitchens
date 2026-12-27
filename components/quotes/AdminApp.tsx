@@ -6,7 +6,7 @@ import {
 } from "@/lib/quotes/calc";
 import type { AppData, CatNode, Lead, LeadFile, LeadSource, Plan, Line, LineType, Pro, Quote, Settings, Status } from "@/lib/quotes/types";
 import { STARTER_LAYOUT } from "./LayoutEditor";
-import { PlanScreen, PlansView, QuoteClientView, QuotePlanLink } from "./PlansView";
+import { ClientViewRow, PlanScreen, PlansView, QuoteClientView, QuotePlanLink } from "./PlansView";
 import { DEFAULT_RULES } from "@/lib/quotes/takeoff";
 import { FILE_TYPE_OK, MAX_UPLOAD, SOURCE_LABEL, STAGE_LABEL, ago, findPhone, gmailLink, leadStage, waitingLeads, type LeadStage } from "@/lib/quotes/leads";
 import QuoteDoc from "./QuoteDoc";
@@ -508,11 +508,11 @@ export default function AdminApp() {
             <span><b className="num">{waiting}</b> {waiting === 1 ? "פנייה מחכה" : "פניות מחכות"} להצעת מחיר</span><span className="nq-btn sm pri">לפניות ›</span>
           </button>
         )}
-        {view === "list" && <ListView data={data} onOpen={(id) => go("edit", id)} onNew={() => newQuote()} onDup={(q) => newQuote(q)} onDelete={removeQuote}
+        {view === "list" && <ListView data={data} updPlan={(id, fn) => updPlan(id, fn, 0)} onOpen={(id) => go("edit", id)} onNew={() => newQuote()} onDup={(q) => newQuote(q)} onDelete={removeQuote}
           onFollowed={(id) => updQuote(id, (x) => { x.followedAt = todayIL(); x.followUp = addDays(todayIL(), 5); })}
           onStatus={(id, s) => updQuote(id, (x) => setStatus(x, s), 0)}
           onAgent={(d) => newQuote({ ...d, pros: [], commissions: defaultCommissions(data.settings), round: false } as unknown as Quote, "טיוטה מהסוכן נפתחה:")} />}
-        {view === "plans" && <PlansView data={data} onOpen={(id) => go("plan", id)} onNew={() => go("plan", newPlan().id)} onQuote={quoteFromPlan} onOpenQuote={(id) => go("edit", id)} onDelete={removePlan} />}
+        {view === "plans" && <PlansView data={data} updPlan={(id, fn) => updPlan(id, fn, 0)} onOpen={(id) => go("plan", id)} onNew={() => go("plan", newPlan().id)} onQuote={quoteFromPlan} onOpenQuote={(id) => go("edit", id)} onDelete={removePlan} />}
         {view === "plan" && plan && (
           <PlanScreen plan={plan} data={data} upd={(fn) => updPlan(plan.id, fn)} saveNow={() => api(`/api/admin/plans/${plan.id}`, "PUT", plan)} onBack={() => go("plans")}
             onQuote={quoteFromPlan} onOpenQuote={(id) => go("edit", id)} onDelete={() => removePlan(plan.id)} />
@@ -746,7 +746,7 @@ const setStatus = (q: Quote, s: Status) => {
   else delete q.decidedAt;
 };
 
-function ListView({ data, onOpen, onNew, onDup, onDelete, onAgent, onFollowed, onStatus }: { data: AppData; onOpen: (id: string) => void; onNew: () => void; onDup: (q: Quote) => void; onDelete: (id: string) => void; onAgent: (d: AgentDraft) => void; onFollowed: (id: string) => void; onStatus: (id: string, s: Status) => void }) {
+function ListView({ data, updPlan, onOpen, onNew, onDup, onDelete, onAgent, onFollowed, onStatus }: { data: AppData; updPlan: (id: string, fn: (p: Plan) => void) => void; onOpen: (id: string) => void; onNew: () => void; onDup: (q: Quote) => void; onDelete: (id: string) => void; onAgent: (d: AgentDraft) => void; onFollowed: (id: string) => void; onStatus: (id: string, s: Status) => void }) {
   const [follow, setFollow] = useState<Quote | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
@@ -827,6 +827,10 @@ function ListView({ data, onOpen, onNew, onDup, onDelete, onAgent, onFollowed, o
                 </>
               )}
             </span>
+            {(() => {
+              const plan = q.planId ? data.plans.find((p) => p.id === q.planId) : undefined;
+              return plan && <ClientViewRow plan={plan} upd={(fn) => updPlan(plan.id, fn)} />;
+            })()}
           </div>
         ))}
         {follow && <FollowUpModal q={follow} settings={data.settings} onClose={() => setFollow(null)} onSent={() => { onFollowed(follow.id); setFollow(null); }} />}
