@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type * as T from "three";
 import {
-  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, counterSpans, counterSpansOver, wallFillers, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, upperBox, wallGeometry,
+  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, counterSpans, counterSpansOver, wallFillers, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
@@ -266,7 +266,7 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
       return;
     }
     if (!handles || !handle) return;
-    const hy = handle === "top" ? y0 + hh - 4 : handle === "bottom" ? y0 + 4 : y0 + hh / 2;
+    const hy = handle === "top" ? y0 + hh - 4 : handle === "bottom" ? y0 + 4 : sideHandleY(y0, hh);
     if (hl.style === "knob") {
       const knob = new three.Mesh(new three.CylinderGeometry(1.2 * M, 1.2 * M, 2.4 * M, 18), mats.handle);
       knob.rotation.x = Math.PI / 2;
@@ -460,7 +460,7 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
           const cx = fx + 0.3 + cw * k + cw / 2;
           tag(box(p, skin, cw - 0.5, fh - fz - 1.2, 3, cx, fz + (fh - fz) / 2, fd - 1.5), r(-1));
           tag(box(p, skin, cw - 0.5, fz - 2, 3, cx, 1 + (fz - 2) / 2, fd - 1.5), r(-1));
-          const hx = cols === 2 ? (k === 0 ? cx + cw / 2 - 5 : cx - cw / 2 + 5) : fx + 5;
+          const hx = cols === 2 ? (k === 0 ? cx + cw / 2 - 5 : cx - cw / 2 + 5) : tallHandleRight(l, atNum, idx) ? fx + fw - 5 : fx + 5;
           if (built) { if (handles) { box(p, mats.handle, 1.4, 30, 1.8, hx, fz + 30, fd + 0.8); box(p, mats.handle, 1.4, 22, 1.8, hx, fz - 16, fd + 0.8); } continue; }
           box(p, mats.inox, 1.6, 45, 2.4, hx, fz + 40, fd + 1);
           box(p, mats.inox, 1.6, 30, 2.4, hx, fz - 22, fd + 1);

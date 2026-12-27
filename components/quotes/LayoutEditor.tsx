@@ -90,13 +90,22 @@ function UnitRows<K extends string>({ units, labels, onChange, addKind, box }: {
             <button type="button" className="nq-btn sm ghost" disabled={i === units.length - 1} onClick={() => move(i, 1)} aria-label="הזז ימינה">›</button>
             <button type="button" className="nq-btn sm ghost" onClick={() => onChange(units.filter((_, j) => j !== i))} aria-label="הסר">×</button>
           </span>
-          {!!SIZE_PRESETS[u.kind as BaseKind]?.length && (
+          {(!!SIZE_PRESETS[u.kind as BaseKind]?.length || u.kind === "tall") && (
             <span className="nqp-box nqp-more">
               {!!SIZE_PRESETS[u.kind as BaseKind]?.length && (
                 <label>רוחב רגיל
                   <select className="in" style={{ width: "auto" }} value={SIZE_PRESETS[u.kind as BaseKind]!.includes(u.w) ? u.w : ""} onChange={(e) => e.target.value && set(i, { w: Number(e.target.value) })}>
                     <option value="">אחר</option>
                     {SIZE_PRESETS[u.kind as BaseKind]!.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </label>
+              )}
+              {(u.kind === "tall" || u.kind === "fridge") && (
+                <label>צד הידית
+                  <select className="in" style={{ width: "auto" }} value={u.handleSide || ""} onChange={(e) => set(i, { handleSide: (e.target.value || undefined) as UnitExtras["handleSide"] })}>
+                    <option value="">אוטומטי</option>
+                    <option value="right">ימין</option>
+                    <option value="left">שמאל</option>
                   </select>
                 </label>
               )}

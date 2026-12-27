@@ -4,7 +4,7 @@
 import "./plan.css";
 import { polymerDecor, polymerOf, type PolymerModel } from "@/lib/quotes/polymer";
 import {
-  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, counterSpans, counterSpansOver, wallFillers, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, upperBox, wallGeometry, wallName,
+  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, counterSpans, counterSpansOver, wallFillers, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
   type BaseUnit, type LayoutWall, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
   fridgeNiche, FRIDGE_BLACK,
 } from "@/lib/quotes/layout";
@@ -55,7 +55,7 @@ function Front({ c, x, y0, w, h, fill, handle, r, glass }: { c: Ctx; x: number; 
     } else {
       const hx = handle === "side-l" ? rx + 4 : rx + rw - 4;
       const vl = Math.min(30, rh * 0.4);
-      bar = <line x1={hx} x2={hx} y1={ry + rh / 2 - vl / 2} y2={ry + rh / 2 + vl / 2} stroke={INK} strokeWidth={1.1} strokeLinecap="round" />;
+      bar = <line x1={hx} x2={hx} y1={Y(c, sideHandleY(y0, h)) - vl / 2} y2={Y(c, sideHandleY(y0, h)) + vl / 2} stroke={INK} strokeWidth={1.1} strokeLinecap="round" />;
     }
   }
   return (
@@ -206,14 +206,14 @@ function BaseShape({ c, u, x, units, index, at }: { c: Ctx; u: BaseUnit; x: numb
       // a standing fridge: black, 192 high, a cabinet above it up to the tall cabinets (Erez's standard)
       const nn = fridgeNiche(u, h);
       const fx = x, fw = built ? u.w : nn.inner, fh = built ? h.tall : nn.fh;
-      const freezer = fh * 0.36;
+      const freezer = fh * 0.36, gx = tallHandleRight(c.layout, at === "island" ? "island" : Number(at), index) ? fx + fw - 5 : fx + 5;
       return (
         <>
           {!built && nn.over && <Front c={c} x={fx} y0={nn.over.y0} w={fw} h={nn.over.hh} fill={pf[0] || fr} handle={push(c, "bottom" as const)} r={`${r}.0`} />}
           <rect data-front={`${r}.-1`} x={fx + 0.3} y={Y(c, fh)} width={fw - 0.6} height={fh} fill={body} stroke={LINE} strokeWidth={0.35} />
           <line x1={fx + 0.3} x2={fx + fw - 0.3} y1={Y(c, freezer)} y2={Y(c, freezer)} stroke={LINE} strokeWidth={0.5} />
-          <line x1={fx + 5} x2={fx + 5} y1={Y(c, freezer + 45)} y2={Y(c, freezer + 10)} stroke="#8b9094" strokeWidth={1.4} strokeLinecap="round" />
-          <line x1={fx + 5} x2={fx + 5} y1={Y(c, freezer - 10)} y2={Y(c, freezer - 40)} stroke="#8b9094" strokeWidth={1.4} strokeLinecap="round" />
+          <line x1={gx} x2={gx} y1={Y(c, freezer + 45)} y2={Y(c, freezer + 10)} stroke="#8b9094" strokeWidth={1.4} strokeLinecap="round" />
+          <line x1={gx} x2={gx} y1={Y(c, freezer - 10)} y2={Y(c, freezer - 40)} stroke="#8b9094" strokeWidth={1.4} strokeLinecap="round" />
           <Label c={c} x={mid} y={Y(c, fh * 0.65)} t={built ? "מקרר" : `מקרר ${fh}`} light={isDark(body)} />
         </>
       );
