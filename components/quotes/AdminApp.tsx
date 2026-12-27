@@ -6,7 +6,7 @@ import {
 } from "@/lib/quotes/calc";
 import type { AppData, CatNode, Lead, LeadFile, LeadSource, Plan, Line, LineType, Pro, Quote, Settings, Status } from "@/lib/quotes/types";
 import { STARTER_LAYOUT } from "./LayoutEditor";
-import { PlanScreen, PlansView, QuotePlanLink } from "./PlansView";
+import { PlanScreen, PlansView, QuoteClientView, QuotePlanLink } from "./PlansView";
 import { DEFAULT_RULES } from "@/lib/quotes/takeoff";
 import { FILE_TYPE_OK, MAX_UPLOAD, SOURCE_LABEL, STAGE_LABEL, ago, findPhone, gmailLink, leadStage, waitingLeads, type LeadStage } from "@/lib/quotes/leads";
 import QuoteDoc from "./QuoteDoc";
@@ -519,14 +519,17 @@ export default function AdminApp() {
         )}
         {view === "edit" && q && (
           <Editor
-            planLink={<QuotePlanLink q={q} data={data} onOpen={(id) => go("plan", id)} upd={(fn) => updQuote(q.id, fn, 0)} />}
+            planLink={<>
+              <QuotePlanLink q={q} data={data} onOpen={(id) => go("plan", id)} upd={(fn) => updQuote(q.id, fn, 0)} />
+              <QuoteClientView q={q} data={data} updPlan={(id, fn) => updPlan(id, fn, 0)} />
+            </>}
             data={data} q={q} upd={(fn, delay) => updQuote(q.id, fn, delay)}
             onPreview={() => go("preview", q.id)} onBack={() => go("list")}
             onDup={() => newQuote(q)} onDelete={() => removeQuote(q.id)} flash={flash}
           />
         )}
         {view === "preview" && q && (
-          <Preview data={data} q={q} onBack={() => go("edit", q.id)} flash={flash} saveNow={() => saveNow(q.id)}
+          <Preview data={data} q={q} clientView={<QuoteClientView q={q} data={data} updPlan={(id, fn) => updPlan(id, fn, 0)} />} onBack={() => go("edit", q.id)} flash={flash} saveNow={() => saveNow(q.id)}
             markSent={() => q.status === "draft" && updQuote(q.id, (x) => markSentFields(x), 0)}
             setEmail={(e) => updQuote(q.id, (x) => { x.client.email = e; }, 0)} />
         )}
@@ -1203,7 +1206,7 @@ function Picker({ cat, onPick, onClose }: { cat: CatNode[]; onPick: (n: CatNode)
 }
 
 /* =================== preview / send =================== */
-function Preview({ data, q, onBack, flash, markSent, saveNow, setEmail }: { data: AppData; q: Quote; onBack: () => void; flash: (m: string) => void; markSent: () => void; saveNow: () => Promise<void>; setEmail: (e: string) => void }) {
+function Preview({ data, q, clientView, onBack, flash, markSent, saveNow, setEmail }: { data: AppData; q: Quote; clientView: React.ReactNode; onBack: () => void; flash: (m: string) => void; markSent: () => void; saveNow: () => Promise<void>; setEmail: (e: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
@@ -1258,6 +1261,7 @@ function Preview({ data, q, onBack, flash, markSent, saveNow, setEmail }: { data
       <div className="nq-note">
         &quot;שליחה בוואטסאפ&quot; פותח הודעה ללקוח עם קישור אישי להצעה. בקישור הלקוח רואה את ההצעה, מוריד PDF ומאשר. &quot;שיתוף PDF&quot; בטלפון שולח את הקובץ עצמו. &quot;שליחה במייל&quot; שולח מה-Gmail שלך עם ה-PDF מצורף.
       </div>
+      {clientView}
       <div ref={box}>
         <DocFrame><QuoteDoc quote={q} settings={data.settings} pros={data.pros} /></DocFrame>
       </div>

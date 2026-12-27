@@ -285,16 +285,7 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
         </section>
         <section className="nq-card">
           <div className="nq-card-h"><h2>מה הלקוח רואה בקישור</h2>{blocked && <span className="nq-pill nq-exp">חסום ללקוח</span>}</div>
-          <div className="nqp-tabs" role="group" aria-label="מה הלקוח רואה">
-            {([["", "תלת-ממד ושרטוט עם מידות"], ["3d", "רק תלת-ממד, בלי מידות"], ["blocked", "🔒 חסום"]] as const).map(([v, name]) => (
-              <button key={v} type="button" className="nq-chip" aria-pressed={(p.clientView || "") === v} onClick={() => upd((x) => { if (v) x.clientView = v; else delete x.clientView; })}>{name}</button>
-            ))}
-          </div>
-          <div className="hint">{blocked
-            ? "הקישור וה-PDF לא נפתחים ללקוח, גם אם כבר קיבל אותם. הצעת מחיר נפתחת לו כרגיל, בלי התכנון. מה שכבר הוריד נשאר אצלו."
-            : p.clientView === "3d"
-              ? "הלקוח מסובב את המטבח בתלת-ממד, בלי השרטוטים והמידות. כך גם ב-PDF ובהצעה."
-              : "הלקוח מסובב את המטבח בתלת-ממד ורואה את השרטוטים עם המידות. בלי מחירים."}</div>
+          <ClientViewPick plan={p} upd={upd} />
           <div className="nq-head-acts" style={{ marginTop: 10 }}>
             <button className="nq-btn wa" disabled={blocked} onClick={onWhatsApp}>שליחה בוואטסאפ</button>
             <button className="nq-btn sm" disabled={blocked} onClick={copyLink}>{copied ? "הועתק ✓" : "העתקת הקישור"}</button>
@@ -411,6 +402,37 @@ function PlanMailModal({ p, data, saveNow, onClose, onSent }: {
         </div>
       </div>
     </div>
+  );
+}
+
+/** What the client gets of a plan: everything, 3D without measurements, or nothing. One choice for the plan's link,
+ *  its PDF and the quote, shown on the plan's screen and on the quote's. */
+export function ClientViewPick({ plan: p, upd }: { plan: Plan; upd: (fn: (p: Plan) => void) => void }) {
+  return (
+    <>
+      <div className="nqp-tabs" style={{ flexWrap: "wrap" }} role="group" aria-label="מה הלקוח רואה">
+        {([["", "תלת-ממד ושרטוט עם מידות"], ["3d", "רק תלת-ממד, בלי מידות"], ["blocked", "🔒 חסום"]] as const).map(([v, name]) => (
+          <button key={v} type="button" className="nq-chip" aria-pressed={(p.clientView || "") === v} onClick={() => upd((x) => { if (v) x.clientView = v; else delete x.clientView; })}>{name}</button>
+        ))}
+      </div>
+      <div className="hint">{p.clientView === "blocked"
+        ? "הלקוח לא רואה את התכנון: לא בקישור, לא ב-PDF ולא בהצעה, גם אם כבר קיבל קישור. ההצעה עצמה נפתחת לו כרגיל. קובץ שכבר הוריד נשאר אצלו."
+        : p.clientView === "3d"
+          ? "הלקוח מסובב את המטבח בתלת-ממד, בלי השרטוטים והמידות. כך גם ב-PDF ובהצעה."
+          : "הלקוח מסובב את המטבח בתלת-ממד ורואה את השרטוטים עם המידות. כך גם ב-PDF ובהצעה."}</div>
+    </>
+  );
+}
+
+/** The same choice inside a quote made from a plan. */
+export function QuoteClientView({ q, data, updPlan }: { q: Quote; data: AppData; updPlan: (id: string, fn: (p: Plan) => void) => void }) {
+  const plan = q.planId ? data.plans.find((p) => p.id === q.planId) : undefined;
+  if (!plan) return null;
+  return (
+    <section className="nq-card" style={{ marginBottom: 16 }}>
+      <div className="nq-card-h"><h2>התכנון בהצעה: מה הלקוח רואה</h2>{plan.clientView === "blocked" && <span className="nq-pill nq-exp">חסום ללקוח</span>}</div>
+      <ClientViewPick plan={plan} upd={(fn) => updPlan(plan.id, fn)} />
+    </section>
   );
 }
 
