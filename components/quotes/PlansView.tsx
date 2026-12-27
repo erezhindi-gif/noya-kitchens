@@ -482,7 +482,7 @@ export function QuotePlanLink({ q, data, onOpen, upd }: { q: Quote; data: AppDat
   return (
     <div className="nq-back nq-sync">
       <div className="nq-sync-h">
-        <span>נבנתה מהתכנון של <b>{plan.client.name || "הלקוח"}</b> · השרטוט והתלת-ממד מוצגים ללקוח עם ההצעה</span>
+        <span>נבנתה מהתכנון של <b>{plan.client.name || "הלקוח"}</b></span>
         <button className="nq-btn sm pri" onClick={() => onOpen(plan.id)}>פתח תכנון ›</button>
       </div>
       {off.length > 0 && (
