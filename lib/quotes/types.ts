@@ -181,7 +181,7 @@ export type Plan = {
   /** every picture the client gets, in order (the first is also shownRender) */
   shownRenders?: string[];
   /** what the client's link shows: missing = everything, "3d" = pictures and 3D without the measured drawings,
-   *  "blocked" = nothing (the link, the PDF, and the plan part of the quote) */
+   *  "blocked" = nothing (the link, the PDF, and the plan part of the quote). New plans start as "3d" */
   clientView?: "3d" | "blocked";
 };
 

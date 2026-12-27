@@ -808,7 +808,7 @@ const handler = createMcpHandler(
         if (p) {
           p = { ...p, layout, ...(title ? { title } : {}), ...(client_name ? { client: { ...p.client, name: client_name, ...(client_phone ? { phone: client_phone } : {}) } } : {}) };
         } else {
-          p = { id: uid(12), createdAt: now, title: title || "מטבח", layout, client: { name: client_name, phone: client_phone } };
+          p = { id: uid(12), createdAt: now, title: title || "מטבח", layout, client: { name: client_name, phone: client_phone }, clientView: "3d" };
         }
         await putPlan(p);
         const warns = layoutWarnings(layout);

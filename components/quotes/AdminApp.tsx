@@ -416,7 +416,7 @@ export default function AdminApp() {
   const newPlan = (client: Plan["client"] = { name: "", phone: "" }) => {
     const p: Plan = {
       id: uid(12), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), title: "מטבח",
-      client, layout: STARTER_LAYOUT(),
+      client, layout: STARTER_LAYOUT(), clientView: "3d", // no measurements for the client until Erez opens them
     };
     setPlans((ps) => [...ps, p]);
     savePlanLater(p.id, 0);
