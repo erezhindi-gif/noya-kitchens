@@ -624,6 +624,7 @@ const handler = createMcpHandler(
       inside: z.object({ shelves: z.number().optional(), drawers: z.number().optional().describe("מגירות פנימיות"), pull: z.enum(["pantry", "trash"]).optional().describe("מזווה או פח נשלף") }).optional().describe("מה יש בתוך הארון"),
       side: z.enum(["left", "right", "both", "none"]).optional().describe("ריק = אוטומטי: דופן גלויה 2 ס״מ בכל צד שאין בו קיר או ארון. מכריחים או מבטלים רק אם ארז ביקש"),
       glass: z.enum(["clear", "smoked"]).optional().describe("doors: ויטרינה, דלתות זכוכית במסגרת"),
+      handleSide: z.enum(["left", "right"]).optional().describe("tall ו-fridge: באיזה צד של הדלת הידית. ריק = אוטומטי: בשתי דלתות גבוהות או בשני מקררים צמודים הידיות נפגשות באמצע, ובדלת בודדת הידית לא בצד של הקיר"),
       fridgeType: z.enum(["standing", "built"]).optional().describe("fridge: built = אינטגרלי מאחורי חזיתות"),
       hob: z.enum(["induction", "gas"]).optional().describe("cooktop: סוג הכיריים"),
       hobW: z.number().optional().describe("cooktop: רוחב הכיריים, למשל 60, 75, 90"),

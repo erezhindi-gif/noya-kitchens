@@ -23,6 +23,8 @@ export type UnitExtras = {
   /** missing = automatic: a side with no wall or cabinet beside it gets a 2 cm side panel */
   side?: "left" | "right" | "both" | "none";
   glass?: "clear" | "smoked";
+  /** tall and fridge: which edge of the door the handle is on. missing = automatic (see tallHandleRight) */
+  handleSide?: "left" | "right";
   cornerType?: "carousel" | "pullout" | "door";
   /** fridge: built = behind fronts like the cabinets */ fridgeType?: "standing" | "built";
   /** cooktop */ hob?: "induction" | "gas"; hobW?: number;
@@ -177,8 +179,9 @@ export const FRIDGE_BLACK = "#1e1e1e";
 export function fridgeNiche(u: BaseUnit, h: LayoutHeights) {
   const top = baseUnitTop(u, h);
   const inner = u.w;
-  const fh = Math.min(FRIDGE_H, top);
-  const over = top - fh >= 15 ? { y0: fh, hh: top - fh } : null;
+  // no room for a cabinet above it: the fridge itself fills the niche (e.g. a 200 cm fridge line)
+  const over = top - FRIDGE_H >= 15 ? { y0: FRIDGE_H, hh: top - FRIDGE_H } : null;
+  const fh = over ? FRIDGE_H : top;
   return { top, inner, fh, over };
 }
 
@@ -289,6 +292,7 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
         ...(u.recess ? { recess: num(u.recess, 0.5, 120, 10) } : {}), ...(u.frame ? { frame: num(u.frame, 0.5, 30, 2) } : {}),
         ...(u.tv ? { tv: true, ...(u.tvGap !== undefined ? { tvGap: num(u.tvGap, 0, 60, 4) } : {}) } : {}),
         ...(u.side === "left" || u.side === "right" || u.side === "both" || u.side === "none" ? { side: u.side as UnitExtras["side"] } : {}),
+        ...(u.handleSide === "left" || u.handleSide === "right" ? { handleSide: u.handleSide as UnitExtras["handleSide"] } : {}),
         ...(u.glass === "clear" || u.glass === "smoked" ? { glass: u.glass as UnitExtras["glass"] } : {}),
         ...(u.fridgeType === "built" || u.fridgeType === "standing" ? { fridgeType: u.fridgeType as UnitExtras["fridgeType"] } : {}),
         ...(u.hob === "gas" || u.hob === "induction" ? { hob: u.hob as UnitExtras["hob"] } : {}),
@@ -677,8 +681,22 @@ export function wallFillers(l: KitchenLayout, at: number) {
   return out;
 }
 
-/** Erez: a tall door's handle is never on the wall side. True when the handle goes on the right (a wall on the left). */
-export const tallHandleRight = (l: KitchenLayout, at: number | "island", index: number) => at !== "island" && wallSides(l, at, "base", index).left;
+/** Which edge a tall door's (or a fridge's) handle is on; true = the right one. A side set on the unit wins.
+ *  Erez's rules: two side by side open from the middle, so the left one's handle is on its right and the right one's
+ *  on its left; a single tall door's handle is never on the wall side. */
+export const tallHandleRight = (l: KitchenLayout, at: number | "island", index: number) => {
+  const list = (at === "island" ? l.island?.base : l.walls[at]?.base) || [], u = list[index];
+  if (!u) return false;
+  if (u.handleSide) return u.handleSide === "right";
+  let before = 0;
+  while (list[index - before - 1]?.kind === u.kind) before++;
+  if (before % 2) return false;
+  if (list[index + 1]?.kind === u.kind) return true;
+  return u.kind === "tall" && at !== "island" && wallSides(l, at, "base", index).left;
+};
+
+/** Erez: a tall door's handle is one meter above the floor (a door higher up keeps it in its middle) */
+export const sideHandleY = (y0: number, hh: number) => (y0 < 40 && y0 + hh > 140 ? 100 : y0 + hh / 2);
 
 /** which sides of a unit stand against a wall and get the filler (not gaps, corners, hoods, open shelves, panels or a fridge niche) */
 export function wallSides(l: KitchenLayout, at: number | "island", row: "base" | UpperRow, index: number) {
