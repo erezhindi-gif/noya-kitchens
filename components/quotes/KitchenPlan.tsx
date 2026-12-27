@@ -561,7 +561,7 @@ export function PlanView({ layout: l }: { layout: KitchenLayout }) {
                   <line x1={x1} x2={x2} y1={isl.cz} y2={isl.cz} />
                   <line x1={isl.cx} x2={isl.cx} y1={y1} y2={y2} />
                   <text x={(x1 + x2) / 2} y={isl.cz - f * 0.4} fontSize={f * 0.85} textAnchor="middle" fill={DIM} stroke="none">{cm(l.island.sideGap)}</text>
-                  <text x={isl.cx + f * 0.4} y={(y1 + y2) / 2 + f * 0.3} fontSize={f * 0.85} fill={DIM} stroke="none">{cm(l.island.gap)}</text>
+                  <text x={isl.cx + f * 1.3} y={(y1 + y2) / 2 + f * 0.3} fontSize={f * 0.85} textAnchor="middle" fill={DIM} stroke="none">{cm(l.island.gap)}</text>
                 </g>
               );
             })()}
