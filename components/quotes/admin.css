@@ -97,6 +97,9 @@
   .nq-qrow .n { grid-column: 1; order: -1; }
   .nq-qrow .d { order: -1; text-align: left; }
   .nq-qrow .d div { display: inline; margin-inline-start: 6px; }
+  .nq-qrow .n { white-space: nowrap; }
+  .nq-qrow .t { text-align: left; }
+  .nq-qrow .nq-pills, .nq-qrow .acts { grid-column: 1 / -1; flex-wrap: wrap; }
 }
 
 /* editor */
