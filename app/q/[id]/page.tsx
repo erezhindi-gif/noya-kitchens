@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getQuote } from "@/lib/quotes/store";
-import { qnum, shownQty } from "@/lib/quotes/calc";
+import { clientRenders, qnum, shownQty } from "@/lib/quotes/calc";
 import QuoteDoc from "@/components/quotes/QuoteDoc";
 import ClientQuote from "@/components/quotes/ClientQuote";
 import "@/components/quotes/admin.css";
@@ -32,5 +32,5 @@ export default async function ClientQuotePage({ params }: { params: { id: string
     lines: quote.lines.map((l) => ({ id: l.id, type: l.type, desc: l.desc, qty: 0, showQty: !!shownQty(l), price: 0 })),
   };
   const doc = <QuoteDoc quote={quote} settings={settings} pros={[]} />;
-  return <ClientQuote quote={safe} settings={settings} doc={doc} layout={plan?.layout} render={plan?.shownRender} />;
+  return <ClientQuote quote={safe} settings={settings} doc={doc} layout={plan?.layout} renders={clientRenders(plan)} />;
 }

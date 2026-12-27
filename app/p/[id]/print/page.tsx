@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPlanForClient } from "@/lib/quotes/store";
-import { fdate } from "@/lib/quotes/calc";
+import { clientRenders, fdate } from "@/lib/quotes/calc";
 import KitchenPlan from "@/components/quotes/KitchenPlan";
 import Kitchen3D from "@/components/quotes/Kitchen3D";
 import "@/components/quotes/quote-doc.css";
@@ -40,7 +40,7 @@ export default async function PrintPlanPage({ params }: { params: { id: string }
       </section>
       <section className="nqp-print nqp-plan-doc" dir="rtl">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {p.shownRender && <img className="nqp-render" src={`${p.shownRender}?w=1600`} alt="הדמיה של המטבח" />}
+        {clientRenders(p).map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
         <Kitchen3D layout={p.layout} still height={430} />
         <KitchenPlan layout={p.layout} />
       </section>

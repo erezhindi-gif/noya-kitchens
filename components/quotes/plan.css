@@ -74,6 +74,7 @@
 .nqr-item img { width: 100%; display: block; }
 .nqr-item figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; font-size: 13px; }
 .nqp-render { width: 100%; border-radius: 10px; margin-bottom: 12px; display: block; }
+.nqr-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
 
 /* the brush: a shade is picked, then every front touched takes it */
 .nqp-brush-on { margin-bottom: 8px; }

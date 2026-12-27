@@ -178,6 +178,8 @@ export type Plan = {
   /** photorealistic renders made from the 3D view, newest last; `shown` is the one the client gets */
   renders?: { url: string; at: string }[];
   shownRender?: string;
+  /** every picture the client gets, in order (the first is also shownRender) */
+  shownRenders?: string[];
 };
 
 export type AppData = { settings: Settings; pros: Pro[]; cat: CatNode[]; quotes: Quote[]; leads: Lead[]; plans: Plan[] };

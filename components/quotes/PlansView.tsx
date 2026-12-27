@@ -2,7 +2,7 @@
 // Kitchen plans ("תכנונים"): a drawing and 3D view made on their own, before there's a quote.
 // When a plan is ready, a quote is opened from it; the quote then shows the plan to the client.
 import { useEffect, useRef, useState } from "react";
-import { fdate, planMessage, planSubject, planWaText, qnum, waText } from "@/lib/quotes/calc";
+import { clientRenders, fdate, planMessage, planSubject, planWaText, qnum, waText } from "@/lib/quotes/calc";
 import type { AppData, Lead, Plan, Quote } from "@/lib/quotes/types";
 import { DEFAULT_RULES, planQuantities } from "@/lib/quotes/takeoff";
 import LayoutEditor from "./LayoutEditor";
@@ -100,10 +100,42 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
     await saveNow();
     const res = await fetch(`/api/admin/plans/${p.id}/render`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: jpeg, notes: renderNote, raw: kind === "photo", matchShown: matchShown && !!p.shownRender }) }).catch(() => null);
     const j = await res?.json().catch(() => null);
-    if (res?.ok && j?.url) upd((x) => { x.renders = j.renders; x.shownRender = j.shownRender; });
+    if (res?.ok && j?.url) upd((x) => { x.renders = j.renders; x.shownRender = j.shownRender; x.shownRenders = j.shownRenders; });
     else setRenderErr(j?.error === "billing" ? "נגמרה היתרה בחשבון של גוגל (Gemini). צריך לטעון קרדיט." : "לא הצליח. נסה שוב");
     setRender("idle");
   };
+  // the pictures marked for the client (any number): they go into the PDF, the quote and the WhatsApp share
+  const marked = clientRenders(p).filter((u) => p.renders?.some((r) => r.url === u));
+  const setMarked = (urls: string[]) => upd((x) => { x.shownRenders = urls; x.shownRender = urls[0]; });
+  const toggleMark = (url: string) => setMarked(marked.includes(url) ? marked.filter((u) => u !== url) : [...marked, url]);
+  const [shareBusy, setShareBusy] = useState(false);
+  // The marked pictures themselves into WhatsApp: the share sheet of the phone or of Windows (WhatsApp is picked there).
+  // Where files can't be shared, WhatsApp opens with the client's chat and links to the pictures.
+  const onSharePics = async () => {
+    if (!marked.length) return;
+    setSharedNote("");
+    setShareBusy(true);
+    const text = `שלום${p.client.name ? " " + p.client.name.split(" ")[0] : ""}, מצורפות תמונות של ${p.title || "המטבח"} מנויה מטבחים`;
+    try {
+      const files = await Promise.all(marked.map(async (u, i) => {
+        const r = await fetch(`/_next/image?url=${encodeURIComponent(u)}&w=1920&q=90`, { headers: { Accept: "image/jpeg" } });
+        if (!r.ok) throw new Error("img");
+        const b = await r.blob();
+        return new File([b], `נויה מטבחים - ${p.client.name || "תכנון"} ${i + 1}.jpg`.replace(/[\\/:*?"<>|]/g, ""), { type: b.type || "image/jpeg" });
+      }));
+      if (navigator.canShare?.({ files })) {
+        await navigator.share({ files, text });
+        setShareBusy(false);
+        return;
+      }
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") { setShareBusy(false); return; }
+    }
+    setShareBusy(false);
+    if (!p.client.phone) return setSharedNote("חסר טלפון של הלקוח");
+    window.open(waText(p.client.phone, [text + ":", ...marked.map((u) => `${u}?w=1600`)].join("\n")), "_blank");
+  };
+  const [sharedNote, setSharedNote] = useState("");
   const q = quoteOf(p, data.quotes);
   const who = p.client.name || "הלקוח";
   // the client's request ("פניות") with the same name: its phone and email fill the plan
@@ -200,16 +232,27 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
                 <label className="nq-check"><input type="checkbox" checked={matchShown} onChange={(e) => setMatchShown(e.target.checked)} /> להתאים לתמונה שמסומנת ללקוח (אותו אור, חומרים ואביזרים)</label>
               )}
               {!!p.renders?.length && (
+                <div className="nqr-send">
+                  <span className="hint">{marked.length ? `${marked.length} ${marked.length === 1 ? "תמונה מסומנת" : "תמונות מסומנות"} ללקוח (נכנסות גם ל-PDF ולהצעה)` : "סמן את התמונות שהלקוח יקבל"}</span>
+                  <button className="nq-btn sm" onClick={() => setMarked(marked.length === p.renders!.length ? [] : [...p.renders!].reverse().map((r) => r.url))}>{marked.length === p.renders.length ? "ביטול הסימון" : "סמן את כולן"}</button>
+                  <button className="nq-btn wa" disabled={!marked.length || shareBusy} onClick={onSharePics}>{shareBusy ? "מכין תמונות…" : `שליחת ${marked.length > 1 ? marked.length + " התמונות" : "התמונה"} בוואטסאפ`}</button>
+                  {sharedNote && <span className="hint">{sharedNote}</span>}
+                </div>
+              )}
+              {!!p.renders?.length && (
                 <div className="nqr-grid">
                   {[...p.renders].reverse().map((r) => (
-                    <figure key={r.url} className={`nqr-item ${p.shownRender === r.url ? "on" : ""}`}>
+                    <figure key={r.url} className={`nqr-item ${marked.includes(r.url) ? "on" : ""}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <a href={r.url} target="_blank" rel="noopener"><img src={`${r.url}?w=900`} alt="תמונה של המטבח" loading="lazy" /></a>
                       <figcaption>
-                        {p.shownRender === r.url
-                          ? <b>✓ זה מה שהלקוח מקבל</b>
-                          : <button className="nq-btn sm" onClick={() => upd((x) => { x.shownRender = r.url; })}>לשלוח את זה ללקוח</button>}
-                        <button className="nq-btn sm ghost" onClick={() => upd((x) => { x.renders = (x.renders || []).filter((y) => y.url !== r.url); if (x.shownRender === r.url) x.shownRender = x.renders.at(-1)?.url; })}>הסר</button>
+                        <label className="nq-check"><input type="checkbox" checked={marked.includes(r.url)} onChange={() => toggleMark(r.url)} /> {marked.includes(r.url) ? <b>ללקוח ✓</b> : "ללקוח"}</label>
+                        <button className="nq-btn sm ghost" onClick={() => upd((x) => {
+                          x.renders = (x.renders || []).filter((y) => y.url !== r.url);
+                          const left = marked.filter((u) => u !== r.url);
+                          x.shownRenders = left;
+                          x.shownRender = left[0];
+                        })}>הסר</button>
                       </figcaption>
                     </figure>
                   ))}

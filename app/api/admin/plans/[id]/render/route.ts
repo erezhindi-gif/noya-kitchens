@@ -69,8 +69,12 @@ async function keep(id: string, image: string, show: boolean) {
   const fresh = await getPlan(id);
   if (!fresh) return NextResponse.json({ error: "not-found" }, { status: 404 });
   fresh.renders = [...(fresh.renders || []), { url: asset.url, at: new Date().toISOString() }].slice(-12);
-  if (show || !fresh.shownRender) fresh.shownRender = asset.url;
+  // a new paid render joins the pictures the client gets; a free snapshot only when none is marked yet
+  const marked = (fresh.shownRenders?.length ? fresh.shownRenders : fresh.shownRender ? [fresh.shownRender] : []).filter((u) => fresh.renders!.some((r) => r.url === u));
+  if (show || !marked.length) marked.push(asset.url);
+  fresh.shownRenders = marked;
+  fresh.shownRender = marked[0];
   fresh.updatedAt = new Date().toISOString();
   await putPlan(fresh);
-  return NextResponse.json({ url: asset.url, renders: fresh.renders, shownRender: fresh.shownRender });
+  return NextResponse.json({ url: asset.url, renders: fresh.renders, shownRender: fresh.shownRender, shownRenders: fresh.shownRenders });
 }

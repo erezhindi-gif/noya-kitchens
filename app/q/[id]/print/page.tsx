@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { clientRenders } from "@/lib/quotes/calc";
 import { notFound } from "next/navigation";
 import { getQuote } from "@/lib/quotes/store";
 import QuoteDoc from "@/components/quotes/QuoteDoc";
@@ -23,7 +24,7 @@ export default async function PrintQuotePage({ params }: { params: { id: string 
         <section className="nqp-print" dir="rtl">
           <h2>תכנון המטבח</h2>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {found.plan?.shownRender && <img className="nqp-render" src={`${found.plan.shownRender}?w=1600`} alt="הדמיה של המטבח" />}
+          {clientRenders(found.plan).map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
           <Kitchen3D layout={layout} still height={430} />
           <KitchenPlan layout={layout} />
         </section>

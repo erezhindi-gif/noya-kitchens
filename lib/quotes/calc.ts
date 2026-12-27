@@ -322,6 +322,12 @@ export function planWaText(p: Plan, s: Settings, origin: string) {
   ].join("\n");
 }
 
+/** The plan pictures the client gets: all those marked, or the single one marked before there could be several. */
+export function clientRenders(p?: { shownRender?: string; shownRenders?: string[] } | null): string[] {
+  if (!p) return [];
+  return p.shownRenders?.length ? p.shownRenders : p.shownRender ? [p.shownRender] : [];
+}
+
 /** A WhatsApp chat with this phone, with the text typed in. */
 export function waText(phone: string, text: string) {
   let ph = (phone || "").replace(/\D/g, "");
