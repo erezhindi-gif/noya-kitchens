@@ -97,6 +97,8 @@ export type KitchenLayout = {
     /** wood = country style wooden stools with a slatted back; missing = round ones on a steel foot */
     stoolStyle?: "wood";
   };
+  /** things standing on the counter, for the picture only: on which wall and how far its middle is from the wall's left end */
+  props?: { kind: "coffee" | "mixer"; wall: number; a: number }[];
   h?: Partial<LayoutHeights>;
   /** handles: "bar" a handle on every front, "integral" a grip groove cut into the front's edge, "none" push-open */
   colors?: { front?: string; upper?: string; counter?: string; handles?: "bar" | "integral" | "none"; /** integral handle's color: like the cabinet, black (default) or aluminum */ grip?: "front" | "black" | "alu"; /** the door model of all fronts, a Bluran polymer model id (lib/quotes/polymer.ts); missing = plain */ model?: string; /** country mix: this model on the tall doors (e.g. a frame with boards), and plain fronts on the top row, on drawers under 20 high and on veneer fronts */ modelTall?: string; /** the plinth: a Bluran shade, "front" = like the fronts; missing = dark */ plinth?: string };
@@ -351,6 +353,10 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
       ...(typeof isl.backColor === "string" && isl.backColor.trim() ? { backColor: isl.backColor.trim().slice(0, 30) } : {}),
       ...(Number(isl.stools) > 0 ? { stools: Math.round(num(isl.stools, 1, 12, 3)) } : {}),
       ...(isl.stoolStyle === "wood" ? { stoolStyle: "wood" as const } : {}) };
+  const props = (Array.isArray(r.props) ? r.props : []).slice(0, 8).map((p) => p as Record<string, unknown>)
+    .filter((p) => p && (p.kind === "coffee" || p.kind === "mixer") && Number(p.wall) >= 0 && Number(p.wall) < walls.length)
+    .map((p) => ({ kind: p.kind as "coffee" | "mixer", wall: Math.floor(Number(p.wall)), a: num(p.a, 0, 1500, 0) }));
+  if (props.length) out.props = props;
   if (r.h && typeof r.h === "object") {
     const h: Partial<LayoutHeights> = {};
     for (const k of Object.keys(DEFAULT_HEIGHTS) as (keyof LayoutHeights)[]) {
@@ -508,6 +514,7 @@ export function describeLayout(l: KitchenLayout) {
   const apps = [...l.walls.flatMap((w) => [...w.base, ...w.upper]), ...(l.island?.base || [])].map(applianceText).filter(Boolean);
   if (apps.length) lines.push(`מכשירים: ${apps.join(", ")}`);
   if (l.handle) lines.push(`ידית: ${l.handle.style === "knob" ? "כפתור" : l.handle.style === "edge" ? "פרופיל בקצה" : `קשת ${l.handle.length || 16}`} ${HANDLE_FINISH[l.handle.finish || "steel"]?.name}`);
+  if (l.props?.length) lines.push(`על השיש: ${l.props.map((p) => `${p.kind === "coffee" ? "מכונת קפה" : "מיקסר"} (${wallName(l, p.wall)}, ${p.a} מהקצה השמאלי)`).join(", ")}`);
   if (l.lighting) lines.push(`תאורה: ${[l.lighting.underCabinet && "פס לד מתחת לעליונים", l.lighting.nicheLed && "לד בנישות", l.lighting.spots && `${l.lighting.spots} ספוטים`, l.lighting.pendants && `${l.lighting.pendants} תליונים`].filter(Boolean).join(", ")}`);
   if (l.cornice) lines.push(`קרניז: ${l.cornice.toCeiling ? "עד התקרה" : `גובה ${l.cornice.h}`}, בליטה ${l.cornice.over ?? 2}`);
   if (l.counter) lines.push(`משטח: בליטה ${l.counter.over ?? 2}${l.counter.fallLeft ? ", מפל משמאל" : ""}${l.counter.fallRight ? ", מפל מימין" : ""}${l.counter.splash ? `, חיפוי קיר בגובה ${l.counter.splash}` : ""}`);

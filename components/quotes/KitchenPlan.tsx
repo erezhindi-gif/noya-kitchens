@@ -14,7 +14,7 @@ const LINE = "#6d655c";
 const DIM = "#8a5a2b";
 const STEEL = "#cfd3d6";
 const GLASS = "#2c2c2c";
-const GAP = 0.5; // gap between fronts, cm
+const GAP = 0.3; // gap between fronts, cm (Erez: 3 mm in all, on every side)
 
 type Ctx = { hl: ReturnType<typeof handleOf>; h: LayoutHeights; top: number; front: string; upper: string; counter: string; handles: boolean; grip: boolean; gripColor?: "front" | "black" | "alu"; model?: PolymerModel; layout: KitchenLayout; f: number; plinth: string };
 

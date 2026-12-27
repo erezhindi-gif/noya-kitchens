@@ -224,10 +224,15 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       if (dec.inner) {
         const { x: ix, y: iy, w: iw, h: ih } = dec.inner;
         // the frame stands 0.6 proud of the panel
-        tag(box(p, mat, w - 0.4, iy, 0.6, x0 + w / 2, y0 + iy / 2, fz + 0.3), ref, panel);
-        tag(box(p, mat, w - 0.4, hh - iy - ih, 0.6, x0 + w / 2, y0 + iy + ih + (hh - iy - ih) / 2, fz + 0.3), ref, panel);
-        tag(box(p, mat, ix, ih, 0.6, x0 + ix / 2, y0 + iy + ih / 2, fz + 0.3), ref, panel);
-        tag(box(p, mat, w - ix - iw, ih, 0.6, x0 + ix + iw + (w - ix - iw) / 2, y0 + iy + ih / 2, fz + 0.3), ref, panel);
+        tag(box(p, mat, w - 0.3, iy - 0.15, 0.6, x0 + w / 2, y0 + 0.15 + (iy - 0.15) / 2, fz + 0.3), ref, panel);
+        tag(box(p, mat, w - 0.3, hh - iy - ih - 0.15, 0.6, x0 + w / 2, y0 + iy + ih + (hh - iy - ih - 0.15) / 2, fz + 0.3), ref, panel);
+        tag(box(p, mat, ix - 0.15, ih, 0.6, x0 + 0.15 + (ix - 0.15) / 2, y0 + iy + ih / 2, fz + 0.3), ref, panel);
+        tag(box(p, mat, w - ix - iw - 0.15, ih, 0.6, x0 + ix + iw + (w - ix - iw - 0.15) / 2, y0 + iy + ih / 2, fz + 0.3), ref, panel);
+        // the 3 mm between fronts, all around: the frame stands proud and would hide the outline of the panel behind it
+        const edge = new three.LineSegments(new three.EdgesGeometry(new three.BoxGeometry((w - 0.3) * M, (hh - 0.3) * M, 0.02 * M)), seamFor(mat));
+        edge.position.set((x0 + w / 2) * M, (y0 + hh / 2) * M, (fz + 0.64) * M);
+        p.add(edge);
+        for (const [gx, gy, gw, gh2] of [[x0 + w / 2, y0 + 0.075, w, 0.15], [x0 + w / 2, y0 + hh - 0.075, w, 0.15], [x0 + 0.075, y0 + hh / 2, 0.15, hh], [x0 + w - 0.075, y0 + hh / 2, 0.15, hh]]) box(p, mats.groove, gw, gh2, 0.1, gx, gy, fz + 0.3);
         // a thin shadow line where the frame steps down to the panel, so the design reads in any light
         const sl = 0.45, sz = fz + 0.62;
         box(p, mats.groove, iw + sl * 2, sl, 0.05, x0 + ix + iw / 2, y0 + iy - sl / 2, sz);
@@ -702,6 +707,42 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       box(grp, matOf(f.color, f.upper ? mats.upper : mats.front), WALL_FILLER, f.y1 - f.y0, deep, f.x + WALL_FILLER / 2, f.y0 + (f.y1 - f.y0) / 2, deep / 2);
       // the seam between the filler and the door, so the filler shows
       box(grp, mats.grip, 0.3, f.y1 - f.y0, 0.2, f.edge, f.y0 + (f.y1 - f.y0) / 2, deep + 0.05);
+    }
+    for (const q of l.props || []) if (q.wall === i) {
+      // on the counter, 45 cm from the wall to its middle
+      const y = h.base, cz = 42 + ((w as { stood?: number }).stood || 0) / 2, steel = std("#c9ccce", 0.28, 0.75), dark = std("#1d1d1f", 0.4, 0.2);
+      const cyl = (mat: T.Material, r0: number, r1: number, hh: number, x: number, yy: number, z: number, flat = false) => {
+        const m = new three.Mesh(new three.CylinderGeometry(r1 * M, r0 * M, hh * M, 28), mat);
+        m.position.set(x * M, yy * M, z * M);
+        if (flat) m.rotation.x = Math.PI / 2;
+        m.castShadow = true;
+        grp.add(m);
+      };
+      if (q.kind === "coffee") {
+        // an espresso machine: a steel body open at the front, the group and its handle, a steam wand, a drip tray, cups on top
+        box(grp, steel, 30, 36, 16, q.a, y + 18, cz - 9);
+        box(grp, steel, 30, 12, 32, q.a, y + 30, cz);
+        box(grp, dark, 30, 5, 34, q.a, y + 2.5, cz);
+        box(grp, steel, 26, 0.6, 15, q.a, y + 5.3, cz + 8);
+        cyl(dark, 3.6, 3.6, 4, q.a - 3, y + 22, cz + 8);
+        cyl(dark, 1.3, 1.3, 13, q.a - 3, y + 21, cz + 17, true);
+        cyl(steel, 0.6, 0.6, 14, q.a + 11, y + 18, cz + 12);
+        for (const kx of [-9, 0, 9]) cyl(dark, 1.7, 1.7, 1.6, q.a + kx, y + 31, cz + 16.6, true);
+        for (const kx of [-7, 0, 7]) cyl(std("#f7f5f0", 0.5), 2.4, 3.2, 5, q.a + kx, y + 38.5, cz - 4);
+      } else {
+        // a stand mixer: a foot, a column, a rounded head and a steel bowl
+        const cream = std("#ece2cf", 0.35, 0.05);
+        box(grp, cream, 20, 3.5, 34, q.a, y + 1.8, cz);
+        box(grp, cream, 11, 24, 9, q.a, y + 14, cz - 11);
+        const head = new three.Mesh(new three.CapsuleGeometry(6.6 * M, 20 * M, 8, 20), cream);
+        head.rotation.x = Math.PI / 2;
+        head.position.set(q.a * M, (y + 29) * M, cz * M);
+        head.castShadow = true;
+        grp.add(head);
+        cyl(steel, 7, 10.5, 14, q.a, y + 11, cz + 7);
+        cyl(steel, 1.4, 1.4, 7, q.a, y + 20.5, cz + 7);
+        cyl(steel, 3.2, 3.2, 1.2, q.a, y + 29, cz + 17, true);
+      }
     }
     upperRun(grp, w.upper, "upper", String(i));
     upperRun(grp, w.top || [], "top", String(i));
