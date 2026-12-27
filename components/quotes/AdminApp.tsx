@@ -795,7 +795,7 @@ function ListView({ data, onOpen, onNew, onDup, onDelete, onAgent, onFollowed, o
           <div key={q.id} className="nq-qrow" role="button" tabIndex={0} onClick={() => onOpen(q.id)} onKeyDown={(e) => e.key === "Enter" && onOpen(q.id)}>
             <span className="n num ltr" style={{ textAlign: "right" }}>{qnum(q)}</span>
             <span className="c"><b>{q.client.name || "ללא שם"}</b><span>{q.project}</span></span>
-            <span className="d sub num">הצעה {fdate(q.date)}{q.sentAt && q.sentAt !== q.date ? <div>נשלחה {fdate(q.sentAt).slice(0, 5)}</div> : null}</span>
+            <span className="d sub num">הצעה <b>{fdate(q.date)}</b>{q.sentAt && q.sentAt !== q.date ? <div>נשלחה {fdate(q.sentAt).slice(0, 5)}</div> : null}</span>
             <span className="t num">{money(c.price)}<div className="sub" style={{ fontWeight: 400 }}>לפני מע״מ</div></span>
             <span className="nq-pills">
               <span className={`nq-pill nq-st-${q.status}`}>{STATUS_LABEL[q.status]}{decidedOn(q) ? ` ${fdate(decidedOn(q)).slice(0, 5)}` : ""}</span>
