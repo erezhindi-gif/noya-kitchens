@@ -16,6 +16,29 @@ const leadNamed = (leads: Lead[], name: string) =>
   name.trim() ? [...leads].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).find((l) => l.name && sameName(l.name, name)) : undefined;
 const quoteOf = (p: Plan, quotes: Quote[]) => quotes.find((q) => q.id === p.quoteId) || quotes.find((q) => q.planId === p.id);
 
+/** Several pictures as one PNG, 1600 wide: an odd first one across the top, the rest in pairs. */
+async function oneSheet(blobs: Blob[]): Promise<Blob> {
+  const pics = await Promise.all(blobs.map((b) => createImageBitmap(b)));
+  const W = 1600, gap = 16;
+  const rows: ImageBitmap[][] = [];
+  if (pics.length === 2) rows.push([pics[0]], [pics[1]]);
+  else for (let i = 0; i < pics.length;) { const n = i === 0 && pics.length % 2 ? 1 : 2; rows.push(pics.slice(i, i + n)); i += n; }
+  const heights = rows.map((r) => Math.round((W - gap * (r.length - 1)) / r.reduce((a, x) => a + x.width / x.height, 0)));
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = heights.reduce((a, x) => a + x, 0) + gap * (rows.length - 1);
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, cv.width, cv.height);
+  let y = 0;
+  rows.forEach((r, i) => {
+    let x = 0;
+    for (const pic of r) { const w = heights[i] * (pic.width / pic.height); g.drawImage(pic, x, y, w, heights[i]); x += w + gap; }
+    y += heights[i] + gap;
+  });
+  return new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error("canvas"))), "image/png"));
+}
+
 export function PlansView({ data, onOpen, onNew, onQuote, onOpenQuote, onDelete }: {
   data: AppData; onOpen: (id: string) => void; onNew: () => void; onQuote: (p: Plan) => void; onOpenQuote: (id: string) => void; onDelete: (id: string) => void;
 }) {
@@ -127,6 +150,22 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
   useEffect(() => {
     if (markedKey && "canShare" in navigator) markedKey.split(" ").forEach((u) => fileOf(u).catch(() => null));
   }, [markedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Straight into the client's chat: a wa.me link can't carry files and the share sheet can't take a number,
+  // so the pictures are copied as one sheet and the chat opens, ready for Ctrl+V.
+  const onChatPics = async () => {
+    if (!marked.length) return;
+    if (!p.client.phone) return setSharedNote("חסר טלפון של הלקוח");
+    setSharedNote("");
+    setShareBusy(true);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": Promise.all(marked.map(fileOf)).then(oneSheet) })]);
+      const href = waText(p.client.phone, "");
+      setSharedNote(window.open(href, "_blank") ? "התמונות הועתקו. בצ'אט: Ctrl+V ושליחה" : "התמונות הועתקו, אבל הדפדפן חסם את פתיחת הצ'אט. לחץ שוב");
+    } catch {
+      setSharedNote("לא הצלחתי להעתיק את התמונות. נסה שוב");
+    }
+    setShareBusy(false);
+  };
   // The marked pictures themselves into WhatsApp: the share sheet of the phone or of Windows (WhatsApp is picked there).
   // Where files can't be shared, WhatsApp opens with the client's chat and links to the pictures.
   const onSharePics = async () => {
@@ -253,7 +292,13 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
                 <div className="nqr-send">
                   <span className="hint">{marked.length ? `${marked.length} ${marked.length === 1 ? "תמונה מסומנת" : "תמונות מסומנות"} ללקוח (נכנסות גם ל-PDF ולהצעה)` : "סמן את התמונות שהלקוח יקבל"}</span>
                   <button className="nq-btn sm" onClick={() => setMarked(marked.length === p.renders!.length ? [] : [...p.renders!].reverse().map((r) => r.url))}>{marked.length === p.renders.length ? "ביטול הסימון" : "סמן את כולן"}</button>
-                  <button className="nq-btn wa" disabled={!marked.length || shareBusy} onClick={onSharePics}>{shareBusy ? "מכין תמונות…" : `שליחת ${marked.length > 1 ? marked.length + " התמונות" : "התמונה"} בוואטסאפ`}</button>
+                  {canShare
+                    ? <button className="nq-btn wa" disabled={!marked.length || shareBusy} onClick={onSharePics}>{shareBusy ? "מכין תמונות…" : `שליחת ${marked.length > 1 ? marked.length + " התמונות" : "התמונה"} בוואטסאפ`}</button>
+                    : <>
+                      <button className="nq-btn wa" disabled={!marked.length || shareBusy} onClick={onChatPics}>{shareBusy ? "מכין תמונות…" : `לצ'אט של ${who} עם ${marked.length > 1 ? marked.length + " התמונות" : "התמונה"}`}</button>
+                      <span className="hint">בצ&apos;אט שנפתח לוחצים <b className="ltr">Ctrl+V</b> ושולחים</span>
+                      {marked.length > 1 && <button className="nq-btn sm ghost" disabled={shareBusy} onClick={onSharePics}>כתמונות נפרדות (בוחרים נמען)</button>}
+                    </>}
                   {sharedNote && <span className="hint">{sharedNote}</span>}
                 </div>
               )}
