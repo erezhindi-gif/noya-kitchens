@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { KitchenLayout } from "@/lib/quotes/layout";
 import KitchenPlan from "./KitchenPlan";
@@ -10,11 +10,18 @@ const Kitchen3D = dynamic(() => import("./Kitchen3D"), { ssr: false, loading: ()
  *  and the measured drawings (unless Erez chose 3D only). */
 export default function ClientPlanView({ layout, renders = [], only3d = false, note, height = 360 }: { layout: KitchenLayout; renders?: string[]; only3d?: boolean; note: string; height?: number }) {
   const [view, setView] = useState<"3d" | "plan">("3d");
+  const turn = useRef<HTMLDivElement>(null);
   return (
     <>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {renders.map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
-      <div className="sub">{only3d ? "" : note + " "}{view === "3d" ? "אפשר לסובב ולהתקרב עם האצבע." : "כל המידות בס״מ."}</div>
+      {renders.length > 0 && (
+        // the 3D is under the pictures, so say it's there
+        <button type="button" className="nq-btn pri nqp-go3d" onClick={() => { setView("3d"); turn.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>לסובב את המטבח בתלת-ממד ↓</button>
+      )}
+      <div className={renders.length > 1 ? "nqp-renders many" : "nqp-renders"}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {renders.map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
+      </div>
+      <div ref={turn} className="sub" style={{ scrollMarginTop: 12 }}>{only3d ? "" : note + " "}{view === "3d" ? "אפשר לסובב ולהתקרב עם האצבע." : "כל המידות בס״מ."}</div>
       {!only3d && (
         <div className="nqp-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={view === "3d"} className="nq-chip" aria-pressed={view === "3d"} onClick={() => setView("3d")}>תלת-ממד</button>

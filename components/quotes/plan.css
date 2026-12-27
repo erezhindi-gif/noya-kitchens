@@ -74,6 +74,8 @@
 .nqr-item img { width: 100%; display: block; }
 .nqr-item figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; font-size: 13px; }
 .nqp-render { width: 100%; border-radius: 10px; margin-bottom: 12px; display: block; }
+.nqp-go3d { margin: 8px 0 12px; }
+@media (min-width: 760px) { .nqp-renders.many { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; } .nqp-renders.many .nqp-render:first-child:nth-last-child(odd) { grid-column: 1 / -1; } }
 /* .nq-check is also a 15px checkbox class in the quote sheet: here it is a whole label */
 .nqr-tools label.nq-check { width: auto; height: auto; display: inline-flex; font-size: 13px; }
 .nqr-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
