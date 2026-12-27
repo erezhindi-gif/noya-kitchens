@@ -1,9 +1,8 @@
 // What a plan means for the workshop: numbered cabinets, fronts to order from Bluran, carcass parts to cut,
 // hardware to buy, panels and quantities for the quote. Everything is worked out from the same centimeters
 // as the drawing. The building rules below are defaults Erez can change in the settings.
-import { polymerOf } from "./polymer";
 import {
-  type Sides, BASE_LABEL, PART_LABEL, UPPER_LABEL, applianceText, baseUnitTop, colorName, fillerColor, columnParts, cornerPart, crossDepth, corniceBoxes, frontsFrom, hasCounter, heightsOf, panelHeights, partsOf, placed, sidesOf, tallOvenParts, tallDoors, drawerHeights, onCounter, tvSize, upperBox, wallName, SIDE_PANEL, FRONT_THICK, fridgeNiche, wallSides, WALL_FILLER, islandEnds, islandExtras, islandSeat,
+  type Sides, BASE_LABEL, PART_LABEL, UPPER_LABEL, applianceText, baseUnitTop, colorName, fillerColor, columnParts, cornerPart, modelOf, crossDepth, corniceBoxes, frontsFrom, hasCounter, heightsOf, panelHeights, partsOf, placed, sidesOf, tallOvenParts, tallDoors, drawerHeights, onCounter, tvSize, upperBox, wallName, SIDE_PANEL, FRONT_THICK, fridgeNiche, wallSides, WALL_FILLER, islandEnds, islandExtras, islandSeat,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperUnit,
 } from "./layout";
 
@@ -42,7 +41,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
   const out: Takeoff = { cabinets: [], fronts: [], carcass: [], panels: [], hardware: [], appliances: [], points: [], meters: { base: 0, upper: 0, top: 0, tall: 0, fridge: 0, corner: 0, frontsArea: 0, panelsArea: 0, counter: 0, plinth: 0, cornice: 0, splashArea: 0, open: 0 }, open: [] };
   const front = l.colors?.front, upperColor = l.colors?.upper || front;
   // the door model goes on every front's name, so the order to Bluran says it
-  const model = polymerOf(l.colors?.model);
+  let at0: { row: string; kind?: string } = { row: "base" }; // the unit whose fronts are being counted
 
   const hw = (name: string, qty: number, of: string) => {
     if (qty <= 0) return;
@@ -53,6 +52,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
   const addFront = (of: string, name: string, w: number, hh: number, qty: number, color?: string) => {
     const fw = r1(w - rules.frontGap), fh = r1(hh - rules.frontGap);
     const col = color ? colorName(color) : "";
+    const model = modelOf(l, { ...at0, h: hh, color });
     const nm = model ? `${name} · דגם ${model.name}` : name;
     const same = out.fronts.find((x) => x.of === of && x.name === nm && x.w === fw && x.h === fh && x.color === col);
     if (same) same.qty += qty; else out.fronts.push({ of, name: nm, w: fw, h: fh, qty, color: col });
@@ -102,6 +102,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
     let seq = 0;
     placed(units).forEach((u0, i) => {
       if (u0.kind === "gap") return;
+      at0 = { row: "base", kind: u0.kind };
       const no = `${letter}${++seq}`, by = u0.y ?? f0, d = u0.d ?? depth, top = baseUnitTop(u0, h), label = BASE_LABEL[u0.kind];
       // against a wall: a 2 cm filler on that side, and the cabinet is built that much narrower
       const ws = wallSides(l, at, "base", i), wn = (ws.left ? 1 : 0) + (ws.right ? 1 : 0);
@@ -246,6 +247,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
     for (const [idx, u0] of Array.from(placed(units).entries())) {
       if (u0.kind === "hood") out.appliances.push({ of: "עליון", text: applianceText(u0) });
       if (["gap", "corner", "hood"].includes(u0.kind)) continue;
+      at0 = { row, kind: u0.kind };
       const no = `${letter}${++seq}`, b = upperBox(u0, h, row), label = UPPER_LABEL[u0.kind], rowName = row === "upper" ? "עליון" : "שורה עליונה";
       // against a wall: a 2 cm filler on that side, and the cabinet is built that much narrower
       const ws = wallSides(l, at, row, idx), wn = (ws.left ? 1 : 0) + (ws.right ? 1 : 0);

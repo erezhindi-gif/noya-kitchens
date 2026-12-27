@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type * as T from "three";
 import {
-  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, islandEndW, crossDepth, standOff, counterDepth, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
+  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, modelAt, islandEndW, crossDepth, standOff, type Stood, counterDepth, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
-import { polymerDecor, polymerOf } from "@/lib/quotes/polymer";
+import { polymerDecor } from "@/lib/quotes/polymer";
 
 type Three = typeof import("three");
 type Mats = Record<"front" | "upper" | "carcass" | "upperCarcass" | "counter" | "plinth" | "steel" | "glass" | "handle" | "wall" | "floor" | "shelf" | "sink" | "grip" | "black" | "zone" | "display" | "inox" | "groove" | "stool", T.Material>;
@@ -113,7 +113,6 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     return hsl.l < 0.42 ? seamLight : seamLine;
   };
   // the door model (Bluran polymer): a raised frame around the panel, board grooves, or glass
-  const model = polymerOf(l.colors?.model);
   const std = (color: T.ColorRepresentation, rough = 0.6, metal = 0, extra: Partial<T.MeshStandardMaterialParameters> = {}) =>
     new three.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
   // Bluran shades: the swatch photo laid on the doors (wood, stone, concrete…), or its color; high gloss shines.
@@ -219,7 +218,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     const seam = new three.LineSegments(new three.EdgesGeometry(panel.geometry), seamFor(mat));
     seam.position.copy(panel.position);
     p.add(seam);
-    const dec = polymerDecor(model, w, hh);
+    const dec = polymerDecor(modelAt(l, ref, hh), w, hh);
     if (dec) {
       const fz = z + 1.8;
       if (dec.inner) {
@@ -445,16 +444,18 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       if (u.kind === "fridge") {
         const built = u.fridgeType === "built";
         const skin = built ? matOf(u.color, mats.front) : matOf(u.color || FRIDGE_BLACK, mats.inox);
-        const fd = depth + FRONT_THICK;
+        // on a run that stands off its wall the fridge comes forward with it, flush with the fronts
+        const fz0 = (u as Stood).own !== undefined ? u.d ?? depth : depth;
+        const fd = fz0 + FRONT_THICK;
         // a standing fridge stands in a niche (formica on the neighbors' sides) with a cabinet above it up to the
         // tall cabinets; where it ends the kitchen, a 2 cm side panel closes it
         const nn = fridgeNiche(u, hs);
         const fx = x, fw = built ? w : nn.inner, fh = built ? hs.tall : nn.fh;
         if (!built) {
-          sidePanels(p, mats.front, sidesOf(l, atNum, "base", idx), x, w, 0, nn.top, depth);
+          sidePanels(p, mats.front, sidesOf(l, atNum, "base", idx), x, w, 0, nn.top, fz0);
           if (nn.over) {
-            body(p, mats.carcass, fx, nn.over.y0, fw, nn.over.hh, depth);
-            frontPanel(p, matOf(u.fronts?.[0], mats.front), fx, nn.over.y0, fw, nn.over.hh, depth, push("bottom" as const), r(0));
+            body(p, mats.carcass, fx, nn.over.y0, fw, nn.over.hh, fz0);
+            frontPanel(p, matOf(u.fronts?.[0], mats.front), fx, nn.over.y0, fw, nn.over.hh, fz0, push("bottom" as const), r(0));
           }
         }
         // a real fridge: one or two columns (a wide one is two), freezer below, bar handles, a small display
@@ -754,6 +755,39 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       const n = l.island.stools || 0, sh = Math.max(45, h.base - 25);
       for (let k = 0; k < n; k++) {
         const sx = (isl.w * (k + 0.5)) / n, sz = -12;
+        if (l.island.stoolStyle === "wood") {
+          // country style: the bentwood cross-back stool — an arched back with an X, a woven straw seat, round splayed legs
+          const wood = std("#7d5a3c", 0.7), straw = std("#d2b27c", 0.95), strawDark = std("#b08c56", 0.95);
+          const add = (geo: T.BufferGeometry, mat: T.Material) => { const m = new three.Mesh(geo, mat); m.castShadow = true; grp.add(m); return m; };
+          const v = (x: number, y: number, z: number) => new three.Vector3((sx + x) * M, y * M, (sz + z) * M);
+          const tube = (pts: T.Vector3[], r: number) => add(new three.TubeGeometry(new three.CatmullRomCurve3(pts), Math.max(8, pts.length * 8), r * M, 10), wood);
+          const rod = (a: T.Vector3, b: T.Vector3, r0: number, r1 = r0) => {
+            const d = b.clone().sub(a), m = add(new three.CylinderGeometry(r1 * M, r0 * M, d.length(), 14), wood);
+            m.position.copy(a).addScaledVector(d, 0.5);
+            m.quaternion.setFromUnitVectors(new three.Vector3(0, 1, 0), d.normalize());
+          };
+          const under = sh - 4, sp = (y: number) => 18 - (4.5 * y) / under;
+          // the seat: a round wooden rim and a woven pad, in rings
+          const rim = add(new three.CylinderGeometry(20 * M, 19 * M, 3.4 * M, 36), wood);
+          rim.position.copy(v(0, sh - 2.4, 0));
+          for (let q = 0; q < 6; q++) {
+            const ring = add(new three.TorusGeometry((2 + q * 3) * M, 1.6 * M, 6, 36), q % 2 ? strawDark : straw);
+            ring.rotation.x = Math.PI / 2;
+            ring.position.copy(v(0, sh - 0.7, 0));
+          }
+          // legs, thinner at the foot, with a foot ring of rungs
+          for (const a of [-1, 1]) for (const b of [-1, 1]) rod(v(a * sp(0), 0, b * sp(0)), v(a * sp(under), under, b * sp(under)), 1.5, 2);
+          for (const y of [24, 40]) {
+            for (const b of [-1, 1]) rod(v(-sp(y), y, b * sp(y)), v(sp(y), y, b * sp(y)), 1.1);
+            for (const a of [-1, 1]) rod(v(a * sp(y + 5), y + 5, -sp(y + 5)), v(a * sp(y + 5), y + 5, sp(y + 5)), 1.1);
+          }
+          // the arched back, leaning away from the island, and the X inside it
+          const z = (y: number) => -15 - y * 0.16, bk = (x: number, y: number) => v(x, sh + y, z(y));
+          tube([bk(-16, -4), bk(-18, 10), bk(-18.5, 24), bk(-15, 34), bk(-6, 38.5), bk(6, 38.5), bk(15, 34), bk(18.5, 24), bk(18, 10), bk(16, -4)], 1.6);
+          tube([bk(-16.5, 1), bk(-6, 12), bk(5, 24), bk(12.5, 35)], 1.05);
+          tube([bk(16.5, 1), bk(6, 12), bk(-5, 24), bk(-12.5, 35)], 1.05);
+          continue;
+        }
         const seatM = new three.Mesh(new three.CylinderGeometry(19 * M, 17 * M, 5 * M, 24), mats.stool);
         seatM.position.set(sx * M, (sh - 2.5) * M, sz * M);
         grp.add(seatM);

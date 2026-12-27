@@ -4,7 +4,7 @@
 import "./plan.css";
 import { polymerDecor, polymerOf, type PolymerModel } from "@/lib/quotes/polymer";
 import {
-  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, islandEndW, mainWallIndex, crossDepth, standOff, type Stood, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
+  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, modelAt, islandEndW, mainWallIndex, crossDepth, standOff, type Stood, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
   type BaseUnit, type LayoutWall, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
   fridgeNiche, FRIDGE_BLACK,
 } from "@/lib/quotes/layout";
@@ -64,7 +64,7 @@ function Front({ c, x, y0, w, h, fill, handle, r, glass }: { c: Ctx; x: number; 
       {glass && <rect x={rx + 2.5} y={ry + 2.5} width={Math.max(0.5, rw - 5)} height={Math.max(0.5, rh - 5)} fill={glass === "smoked" ? "#8d9499" : "#d7e6ec"} stroke={LINE} strokeWidth={0.3} />}
       {!glass && (() => {
         // the door model: the inner panel's outline and the board lines
-        const dec = polymerDecor(c.model, rw, rh);
+        const dec = polymerDecor(modelAt(c.layout, r, h), rw, rh);
         if (!dec) return null;
         return (
           <>

@@ -457,6 +457,14 @@ export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, vi
             {polymerOf(c.model) ? <><img src={polymerImg(polymerOf(c.model)!)} alt="" style={{ height: 22, width: "auto", verticalAlign: "middle", marginInlineEnd: 6 }} />{polymerOf(c.model)!.name}</> : "חלקה, בלי דגם"}
           </button>
         </div>
+        {polymerOf(c.model) && (
+          <label className="f">דלתות גבוהות
+            <select className="in" value={c.modelTall || ""} onChange={(e) => up((l) => { l.colors = { ...l.colors, modelTall: e.target.value || undefined }; })}>
+              <option value="">אותו דגם בכל המטבח</option>
+              {POLYMER_MODELS.filter((m) => m.style === "frameBoards" || m.style === "boards").map((m) => <option key={m.id} value={m.id}>שילוב כפרי: {m.name} בגבוהות, חלק למעלה</option>)}
+            </select>
+          </label>
+        )}
         <div className="f">עליונים (בלורן)
           <button type="button" className="in nqb-field" onClick={() => setPaintAll("upper")}><span className="nqb-dot" style={swatchStyle(c.upper || c.front)} />{c.upper ? colorLabel(c.upper, "") : "כמו החזיתות"}</button>
         </div>
@@ -618,6 +626,14 @@ export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, vi
               <label className="nqp-num">ישיבה מאחור (ס״מ)<input className="in num" type="number" placeholder="0" value={layout.island.seat || ""} onChange={(e) => up((l) => { const v = Number(e.target.value) || 0; if (v > 0) l.island!.seat = v; else delete l.island!.seat; })} /></label>
               <label className="nqp-num" title="רגל בכל פינה ומסגרת בכל דופן, למשל 7. הדפנות בעובי הזה, מחוץ לאורך הארונות">רגליים ומסגרת<input className="in num" type="number" placeholder="0" value={layout.island.legs || ""} onChange={(e) => up((l) => { const v = Number(e.target.value) || 0; if (v > 0) l.island!.legs = v; else delete l.island!.legs; })} /></label>
               <label className="nqp-num">כיסאות<input className="in num" type="number" placeholder="0" value={layout.island.stools || ""} onChange={(e) => up((l) => { const v = Math.round(Number(e.target.value) || 0); if (v > 0) l.island!.stools = v; else delete l.island!.stools; })} /></label>
+              {!!layout.island.stools && (
+                <label className="nqp-num">סגנון כיסאות
+                  <select className="in" style={{ width: "auto" }} value={layout.island.stoolStyle || ""} onChange={(e) => up((l) => { if (e.target.value === "wood") l.island!.stoolStyle = "wood"; else delete l.island!.stoolStyle; })}>
+                    <option value="">עגולים, רגל מתכת</option>
+                    <option value="wood">עץ כפרי</option>
+                  </select>
+                </label>
+              )}
               <label className="nqp-num">סוקל האי
                 <select className="in" style={{ width: "auto" }} value={layout.island.plinth ? "own" : ""} onChange={(e) => up((l) => { const v = l.island!.backColor || l.colors?.front; if (e.target.value && v) l.island!.plinth = v; else delete l.island!.plinth; })}>
                   <option value="">כמו במטבח</option>

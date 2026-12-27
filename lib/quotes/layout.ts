@@ -94,10 +94,12 @@ export type KitchenLayout = {
     plinth?: string;
     /** bar stools on the seating side, spread evenly */
     stools?: number;
+    /** wood = country style wooden stools with a slatted back; missing = round ones on a steel foot */
+    stoolStyle?: "wood";
   };
   h?: Partial<LayoutHeights>;
   /** handles: "bar" a handle on every front, "integral" a grip groove cut into the front's edge, "none" push-open */
-  colors?: { front?: string; upper?: string; counter?: string; handles?: "bar" | "integral" | "none"; /** integral handle's color: like the cabinet, black (default) or aluminum */ grip?: "front" | "black" | "alu"; /** the door model of all fronts, a Bluran polymer model id (lib/quotes/polymer.ts); missing = plain */ model?: string; /** the plinth: a Bluran shade, "front" = like the fronts; missing = dark */ plinth?: string };
+  colors?: { front?: string; upper?: string; counter?: string; handles?: "bar" | "integral" | "none"; /** integral handle's color: like the cabinet, black (default) or aluminum */ grip?: "front" | "black" | "alu"; /** the door model of all fronts, a Bluran polymer model id (lib/quotes/polymer.ts); missing = plain */ model?: string; /** country mix: this model on the tall doors (e.g. a frame with boards), and plain fronts on the top row, on drawers under 20 high and on veneer fronts */ modelTall?: string; /** the plinth: a Bluran shade, "front" = like the fronts; missing = dark */ plinth?: string };
   /** the counter's edge: over = how far it comes past the fronts (default 2); fallLeft/fallRight = it runs down to the floor at the
    *  kitchen's free end; splash = height of the same stone on the wall above it, 0 or missing = none */
   counter?: { over?: number; fallLeft?: boolean; fallRight?: boolean; splash?: number };
@@ -347,7 +349,8 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
       ...(typeof isl.plinth === "string" && isl.plinth.trim() ? { plinth: isl.plinth.trim().slice(0, 30) } : {}),
       ...(Number(isl.legs) > 0 ? { legs: num(isl.legs, 3, 15, 7) } : {}),
       ...(typeof isl.backColor === "string" && isl.backColor.trim() ? { backColor: isl.backColor.trim().slice(0, 30) } : {}),
-      ...(Number(isl.stools) > 0 ? { stools: Math.round(num(isl.stools, 1, 12, 3)) } : {}) };
+      ...(Number(isl.stools) > 0 ? { stools: Math.round(num(isl.stools, 1, 12, 3)) } : {}),
+      ...(isl.stoolStyle === "wood" ? { stoolStyle: "wood" as const } : {}) };
   if (r.h && typeof r.h === "object") {
     const h: Partial<LayoutHeights> = {};
     for (const k of Object.keys(DEFAULT_HEIGHTS) as (keyof LayoutHeights)[]) {
@@ -366,6 +369,7 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
       ...(c.handles === "none" || c.handles === "integral" ? { handles: c.handles } : {}),
       ...(c.grip === "front" || c.grip === "alu" ? { grip: c.grip } : {}),
       ...(polymerOf(str(c.model)) ? { model: str(c.model) } : {}),
+      ...(polymerOf(str(c.modelTall)) ? { modelTall: str(c.modelTall) } : {}),
       ...(str(c.plinth) ? { plinth: str(c.plinth) } : {}),
     };
   }
@@ -498,7 +502,7 @@ export function describeLayout(l: KitchenLayout) {
   const lines = l.walls.map((w, i) =>
     `${wallName(l, i)} ${w.length} ס״מ${w.off ? `, הארונות מרוחקים ${w.off} ס״מ מהקיר` : ""}${roomItems(w).length ? `\n  בקיר: ${roomItems(w).join(" | ")}` : ""}\n  תחתון: ${w.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}\n  עליון: ${w.upper.map((x) => u(x, UPPER_LABEL)).join(" | ") || "—"}${w.top?.length ? `
   שורה עליונה: ${w.top.map((x) => u(x, UPPER_LABEL)).join(" | ")}` : ""}`);
-  if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align && l.island.sideGap ? `, מרחק ${l.island.sideGap} ${islandSideFace(l) ? "מהארונות" : "מהקיר"} בצד ${l.island.align === "left" ? "שמאל" : "ימין"}` : l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות` : ""}${l.island.legs ? `, רגל ${l.island.legs}×${l.island.legs} בכל פינה ומסגרת בכל דופן` : ""}${l.island.plinth ? `, סוקל ${colorName(l.island.plinth)}` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
+  if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align && l.island.sideGap ? `, מרחק ${l.island.sideGap} ${islandSideFace(l) ? "מהארונות" : "מהקיר"} בצד ${l.island.align === "left" ? "שמאל" : "ימין"}` : l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות${l.island.stoolStyle === "wood" ? " עץ כפריים" : ""}` : ""}${l.island.legs ? `, רגל ${l.island.legs}×${l.island.legs} בכל פינה ומסגרת בכל דופן` : ""}${l.island.plinth ? `, סוקל ${colorName(l.island.plinth)}` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
   lines.push(`גבהים: ${hasCounter(l) ? `משטח ${h.base}` : "בלי משטח"}${h.plinth !== DEFAULT_HEIGHTS.plinth ? `, סוקל ${h.plinth}` : ""}${h.floorGap ? `, ניתוק מהרצפה ${h.floorGap}` : ""}, עומק ${h.depth}, עליונים מ-${h.upperFrom} בגובה ${h.upper} ועומק ${h.upperDepth}, שורה עליונה בעומק ${h.topDepth}, ארון גבוה ${h.tall}, תקרה ${h.ceiling}`);
   for (const s of sinkCenters(l)) lines.push(`מרכז כיור: ${s.wall}, ${s.from} ס״מ מהקצה השמאלי של הקיר`);
   const apps = [...l.walls.flatMap((w) => [...w.base, ...w.upper]), ...(l.island?.base || [])].map(applianceText).filter(Boolean);
@@ -508,7 +512,7 @@ export function describeLayout(l: KitchenLayout) {
   if (l.cornice) lines.push(`קרניז: ${l.cornice.toCeiling ? "עד התקרה" : `גובה ${l.cornice.h}`}, בליטה ${l.cornice.over ?? 2}`);
   if (l.counter) lines.push(`משטח: בליטה ${l.counter.over ?? 2}${l.counter.fallLeft ? ", מפל משמאל" : ""}${l.counter.fallRight ? ", מפל מימין" : ""}${l.counter.splash ? `, חיפוי קיר בגובה ${l.counter.splash}` : ""}`);
   const c = l.colors || {};
-  lines.push(`${polymerOf(c.model) ? `דגם חזיתות: פולימר ${polymerOf(c.model)!.name}. ` : ""}צבעים: חזיתות ${colorName(c.front)}${c.upper ? `, עליונים ${colorName(c.upper)}` : ""}${hasCounter(l) ? `, משטח ${COUNTER_COLORS[c.counter || "white_stone"]?.name || c.counter}` : ", בלי משטח"}${c.handles === "none" ? ", בלי ידיות" : c.handles === "integral" ? `, ידית אינטגרלית${c.grip === "front" ? " בצבע הארון" : c.grip === "alu" ? " אלומיניום" : " שחורה"}` : ""}`);
+  lines.push(`${polymerOf(c.model) ? `דגם חזיתות: פולימר ${polymerOf(c.model)!.name}${polymerOf(c.modelTall) ? `, בדלתות הגבוהות ${polymerOf(c.modelTall)!.name}, בשורה העליונה ובמגירות נמוכות חלק` : ""}. ` : ""}צבעים: חזיתות ${colorName(c.front)}${c.upper ? `, עליונים ${colorName(c.upper)}` : ""}${hasCounter(l) ? `, משטח ${COUNTER_COLORS[c.counter || "white_stone"]?.name || c.counter}` : ", בלי משטח"}${c.handles === "none" ? ", בלי ידיות" : c.handles === "integral" ? `, ידית אינטגרלית${c.grip === "front" ? " בצבע הארון" : c.grip === "alu" ? " אלומיניום" : " שחורה"}` : ""}`);
   if (l.ends?.left || l.ends?.right) lines.push(`קיר ניצב בקצה: ${[l.ends.left && `שמאל ${endWallLen(l, "left")}`, l.ends.right && `ימין ${endWallLen(l, "right")}`].filter(Boolean).join(", ")}`);
   return lines.join("\n");
 }
@@ -758,6 +762,25 @@ export const tallHandleRight = (l: KitchenLayout, at: number | "island", index: 
 
 /** Erez: a tall door's handle is one meter above the floor (a door higher up keeps it in its middle) */
 export const sideHandleY = (y0: number, hh: number) => (y0 < 40 && y0 + hh > 140 ? 100 : y0 + hh / 2);
+
+/** The door model of one front. With a country mix (colors.modelTall) the tall doors get their own model, and the top row,
+ *  low drawers and veneer fronts (veneer is not made as a polymer door) stay plain. */
+export function modelOf(l: KitchenLayout, f: { row: string; kind?: string; h: number; color?: string }) {
+  const model = polymerOf(l.colors?.model), tall = polymerOf(l.colors?.modelTall);
+  if (!tall) return model;
+  if (f.row === "top" || f.h < 20 || f.color?.startsWith("bl:KV")) return undefined;
+  return f.kind === "tall" ? tall : model;
+}
+/** the same, from the reference the drawings give each front: wall.row.index.part */
+export function modelAt(l: KitchenLayout, ref: string | undefined, h: number) {
+  if (!l.colors?.modelTall) return polymerOf(l.colors?.model);
+  if (!ref) return undefined; // an oven's glass
+  const [at, row, i, part] = ref.split(".");
+  if (part === "-1") return undefined; // a corner strip
+  const wall = l.walls[Number(at)], list = (at === "island" ? l.island?.base : row === "base" ? wall?.base : row === "upper" ? wall?.upper : wall?.top) as (BaseUnit | UpperUnit)[] | undefined;
+  const u = list?.[Number(i)];
+  return modelOf(l, { row, kind: u?.kind, h, color: u?.fronts?.[Number(part)] || u?.color });
+}
 
 /** which sides of a unit stand against a wall and get the filler (not gaps, corners, hoods, shelves, panels, a standing open unit or a fridge niche). Erez: a hanging open unit
  *  gets it too, in the color of the kitchen and not of the unit, down to the counter */
