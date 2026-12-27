@@ -215,7 +215,7 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
     setPdfError(false);
     try {
       await saveNow();
-      const res = await fetch(`/api/p/${p.id}/pdf`);
+      const res = await fetch(`/api/p/${p.id}/pdf?file=1`);
       if (!res.ok) throw new Error("pdf");
       const blob = await res.blob();
       const name = `תכנון ${p.title || "מטבח"}${p.client.name ? ` - ${p.client.name}` : ""} - נויה מטבחים.pdf`.replace(/[\\/:*?"<>|]/g, "");
@@ -252,9 +252,9 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
           <h1>תכנון · {who}</h1>
         </div>
         <div className="nq-head-acts">
-          <button className="nq-btn" disabled={pdfBusy} onClick={onPdf}>{pdfBusy ? "מכין PDF…" : "📄 PDF ללקוח"}</button>
+          <button className="nq-btn" disabled={pdfBusy} onClick={onPdf}>{pdfBusy ? "מכין PDF…" : "📄 קובץ PDF"}</button>
           <button className="nq-btn" disabled={blocked} title={blocked ? "התכנון חסום ללקוח" : undefined} onClick={() => setMailOpen(true)}>שליחה במייל</button>
-          <button className="nq-btn wa" disabled={blocked} title={blocked ? "התכנון חסום ללקוח" : undefined} onClick={onWhatsApp}>שליחה בוואטסאפ</button>
+          <button className="nq-btn wa" disabled={blocked} title={blocked ? "התכנון חסום ללקוח" : undefined} onClick={onWhatsApp}>וואטסאפ: קישור לתלת-ממד</button>
           {pdfError && <span className="hint">יצירת ה-PDF נכשלה. נסה שוב</span>}
           {sentNote && <span className="hint">{sentNote}</span>}
           <a className="nq-btn" href={`/admin/shop/${p.id}`} target="_blank" rel="noopener" onClick={() => { saveNow(); }}>📐 דפי ייצור</a>
@@ -290,7 +290,7 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
           <div className="nq-card-h"><h2>מה הלקוח רואה בקישור</h2>{blocked && <span className="nq-pill nq-exp">חסום ללקוח</span>}</div>
           <ClientViewPick plan={p} upd={upd} />
           <div className="nq-head-acts" style={{ marginTop: 10 }}>
-            <button className="nq-btn wa" disabled={blocked} onClick={onWhatsApp}>שליחה בוואטסאפ</button>
+            <button className="nq-btn wa" disabled={blocked} onClick={onWhatsApp}>וואטסאפ: קישור לתלת-ממד</button>
             <button className="nq-btn sm" disabled={blocked} onClick={copyLink}>{copied ? "הועתק ✓" : "העתקת הקישור"}</button>
             <a className="nq-btn sm" href={`/p/${p.id}`} target="_blank" rel="noopener" onClick={() => { saveNow(); }}>איך הלקוח רואה</a>
           </div>

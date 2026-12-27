@@ -43,7 +43,7 @@ export async function sendQuoteMail(q: Quote, s: Settings, mail: QuoteMail, orig
 export async function sendPlanMail(p: Plan, s: Settings, mail: QuoteMail, origin: string) {
   if (p.clientView === "blocked") return { ok: false as const, error: "plan-blocked" };
   const filename = `תכנון ${p.title || "מטבח"}${p.client.name ? ` - ${p.client.name}` : ""} - נויה מטבחים.pdf`;
-  return mailWithPdf(s, mail, `${origin}/api/p/${p.id}/pdf`, filename, planSubject(p), planMessage(p, s, origin));
+  return mailWithPdf(s, mail, `${origin}/api/p/${p.id}/pdf?file=1`, filename, planSubject(p), planMessage(p, s, origin));
 }
 
 async function mailWithPdf(s: Settings, mail: QuoteMail, pdfUrl: string, name: string, subject: string, message: string) {

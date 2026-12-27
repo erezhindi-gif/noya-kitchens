@@ -13,6 +13,10 @@ export const maxDuration = 60;
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const plan = await getPlan(params.id);
   if (!plan) return NextResponse.json({ error: "not-found" }, { status: 404 });
+  // A bare link (the one WhatsApp messages carried until 27/12/2026) opens the plan's page, where the 3D turns;
+  // the file itself is asked for with ?file=1. An app tab still on the old version fetches without it, signed in.
+  if (!req.nextUrl.searchParams.get("file") && (req.headers.get("sec-fetch-dest") !== "empty" || !(await verifySession(req.cookies.get(SESSION_COOKIE)?.value))))
+    return NextResponse.redirect(new URL(`/p/${plan.id}`, req.nextUrl.origin));
   let pass = "";
   if (plan.clientView === "blocked") {
     if (!(await verifySession(req.cookies.get(SESSION_COOKIE)?.value))) return NextResponse.redirect(new URL(`/p/${plan.id}`, req.nextUrl.origin));

@@ -38,7 +38,7 @@ export default async function ClientPlanPage({ params }: { params: { id: string 
       </div>
       <div className="nq-wrap">
         <div className="nq-client-acts">
-          <a className="nq-btn" href={`/api/p/${p.id}/pdf`} target="_blank" rel="noopener">פתיחה כ-PDF</a>
+          <a className="nq-btn" href={`/api/p/${p.id}/pdf?file=1`} target="_blank" rel="noopener">פתיחה כ-PDF</a>
           <a className="nq-btn" href={wa} target="_blank" rel="noopener">שאלה ל{st.owner} בוואטסאפ</a>
         </div>
         <section className="nq-card nqp-client">

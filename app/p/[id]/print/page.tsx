@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getPlanForClient } from "@/lib/quotes/store";
 import { clientRenders, fdate } from "@/lib/quotes/calc";
@@ -42,6 +43,12 @@ export default async function PrintPlanPage({ params, searchParams }: { params: 
         <div><b>תכנון:</b> {p.title || "מטבח"}</div>
       </section>
       <section className="nqp-print nqp-plan-doc" dir="rtl">
+        {/* a PDF can't turn the 3D, so it leads to the page that does */}
+        {p.clientView !== "blocked" && (
+          <a href={`https://${headers().get("host")}/p/${p.id}`} style={{ display: "block", textAlign: "center", background: "#a9824c", color: "#fff", borderRadius: 999, padding: "10px 18px", margin: "0 auto 12px", width: "fit-content", fontWeight: 700, textDecoration: "none" }}>
+            לחצו כאן כדי לסובב את המטבח בתלת-ממד
+          </a>
+        )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {clientRenders(p).map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
         <Kitchen3D layout={p.layout} still height={430} />
