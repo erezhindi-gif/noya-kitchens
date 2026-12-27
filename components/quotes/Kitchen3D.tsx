@@ -815,9 +815,10 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
 }
 
 /** shotRef: takes a 16:9 picture from the angle now on screen. paint: while set, a touch on a front paints it. */
-export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false }: {
+export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false, noTape = false }: {
   layout: KitchenLayout; still?: boolean; height?: number; shotRef?: MutableRefObject<(() => string) | null>; paint?: (ref: string) => void;
   /** the fronts off, to see what's inside the cabinets */ inside?: boolean;
+  /** without the tape measure (a client who gets no measurements) */ noTape?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("3d");
@@ -1220,7 +1221,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         {VIEWS.map(([v, label]) => (
           <button key={v} type="button" className="nq-chip" aria-pressed={view === v} onClick={() => { setView(v); viewTo.current?.(v); }}>{label}</button>
         ))}
-        <button type="button" className="nq-chip" aria-pressed={measuring} onClick={() => { const on = !measuring; setMeasuring(on); clearTape.current?.(); if (on) setReading("לחץ על הנקודה הראשונה"); }}>📏 מטר</button>
+        {!noTape && <button type="button" className="nq-chip" aria-pressed={measuring} onClick={() => { const on = !measuring; setMeasuring(on); clearTape.current?.(); if (on) setReading("לחץ על הנקודה הראשונה"); }}>📏 מטר</button>}
         {measuring && <span className="nqp-reading">{reading}</span>}
         {measuring && hint && <span className="nqp-snap">{hint}</span>}
       </div>

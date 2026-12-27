@@ -73,7 +73,10 @@ export function PlansView({ data, onOpen, onNew, onQuote, onOpenQuote, onDelete 
                     {walls === 1 ? "קיר אחד" : walls === 2 ? "ר׳" : "ח׳"}{p.layout.island ? " עם אי" : ""} · {p.layout.walls.map((w) => w.length).join(" + ")} ס״מ · {fdate((p.updatedAt || p.createdAt).slice(0, 10))}
                   </div>
                 </div>
-                <span className={`nq-pill ${q ? "nq-st-sent" : "nq-st-draft"}`}>{q ? `הצעה ${qnum(q)}` : "בלי הצעה"}</span>
+                <span className="nq-pills">
+                  {p.clientView === "blocked" && <span className="nq-pill nq-exp">חסום ללקוח</span>}
+                  <span className={`nq-pill ${q ? "nq-st-sent" : "nq-st-draft"}`}>{q ? `הצעה ${qnum(q)}` : "בלי הצעה"}</span>
+                </span>
               </div>
               <div className="nq-lead-acts">
                 <button className="nq-btn sm pri" onClick={() => onOpen(p.id)}>פתח תכנון</button>
@@ -219,7 +222,14 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
     }
     setPdfBusy(false);
   };
-  // WhatsApp from Erez's phone: a message with the link to the plan's PDF
+  const blocked = p.clientView === "blocked";
+  const [copied, setCopied] = useState(false);
+  const copyLink = async () => {
+    await saveNow();
+    await navigator.clipboard.writeText(`${window.location.origin}/p/${p.id}`).then(() => setCopied(true), () => setSentNote(`${window.location.origin}/p/${p.id}`));
+    setTimeout(() => setCopied(false), 2500);
+  };
+  // WhatsApp from Erez's phone: a message with the link to the client's plan page
   const onWhatsApp = async () => {
     if (!p.client.phone) return setSentNote("חסר טלפון של הלקוח");
     const w = window.open("about:blank", "_blank");
@@ -240,8 +250,8 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
         </div>
         <div className="nq-head-acts">
           <button className="nq-btn" disabled={pdfBusy} onClick={onPdf}>{pdfBusy ? "מכין PDF…" : "📄 PDF ללקוח"}</button>
-          <button className="nq-btn" onClick={() => setMailOpen(true)}>שליחה במייל</button>
-          <button className="nq-btn wa" onClick={onWhatsApp}>שליחה בוואטסאפ</button>
+          <button className="nq-btn" disabled={blocked} title={blocked ? "התכנון חסום ללקוח" : undefined} onClick={() => setMailOpen(true)}>שליחה במייל</button>
+          <button className="nq-btn wa" disabled={blocked} title={blocked ? "התכנון חסום ללקוח" : undefined} onClick={onWhatsApp}>שליחה בוואטסאפ</button>
           {pdfError && <span className="hint">יצירת ה-PDF נכשלה. נסה שוב</span>}
           {sentNote && <span className="hint">{sentNote}</span>}
           <a className="nq-btn" href={`/admin/shop/${p.id}`} target="_blank" rel="noopener" onClick={() => { saveNow(); }}>📐 דפי ייצור</a>
@@ -271,6 +281,24 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
             <label className="f">אימייל<input className="in ltr" type="email" style={{ textAlign: "left" }} value={p.client.email || ""} onChange={(e) => upd((x) => { x.client.email = e.target.value; })} /></label>
             <label className="f">שם התכנון<input className="in" value={p.title} placeholder="מטבח, ארון קיר…" onChange={(e) => upd((x) => { x.title = e.target.value; })} /></label>
             <label className="f full">הערות (רק לך)<textarea className="in" rows={2} value={p.notes || ""} onChange={(e) => upd((x) => { x.notes = e.target.value; })} /></label>
+          </div>
+        </section>
+        <section className="nq-card">
+          <div className="nq-card-h"><h2>מה הלקוח רואה בקישור</h2>{blocked && <span className="nq-pill nq-exp">חסום ללקוח</span>}</div>
+          <div className="nqp-tabs" role="group" aria-label="מה הלקוח רואה">
+            {([["", "תלת-ממד ושרטוט עם מידות"], ["3d", "רק תלת-ממד, בלי מידות"], ["blocked", "🔒 חסום"]] as const).map(([v, name]) => (
+              <button key={v} type="button" className="nq-chip" aria-pressed={(p.clientView || "") === v} onClick={() => upd((x) => { if (v) x.clientView = v; else delete x.clientView; })}>{name}</button>
+            ))}
+          </div>
+          <div className="hint">{blocked
+            ? "הקישור וה-PDF לא נפתחים ללקוח, גם אם כבר קיבל אותם. הצעת מחיר נפתחת לו כרגיל, בלי התכנון. מה שכבר הוריד נשאר אצלו."
+            : p.clientView === "3d"
+              ? "הלקוח מסובב את המטבח בתלת-ממד, בלי השרטוטים והמידות. כך גם ב-PDF ובהצעה."
+              : "הלקוח מסובב את המטבח בתלת-ממד ורואה את השרטוטים עם המידות. בלי מחירים."}</div>
+          <div className="nq-head-acts" style={{ marginTop: 10 }}>
+            <button className="nq-btn wa" disabled={blocked} onClick={onWhatsApp}>שליחה בוואטסאפ</button>
+            <button className="nq-btn sm" disabled={blocked} onClick={copyLink}>{copied ? "הועתק ✓" : "העתקת הקישור"}</button>
+            <a className="nq-btn sm" href={`/p/${p.id}`} target="_blank" rel="noopener" onClick={() => { saveNow(); }}>איך הלקוח רואה</a>
           </div>
         </section>
         <RoomSketch key={p.id} room={p.room} layout={p.layout} onChange={(room, layout) => upd((x) => { x.room = room; if (layout) x.layout = layout; })}
@@ -348,7 +376,7 @@ function PlanMailModal({ p, data, saveNow, onClose, onSent }: {
 }) {
   const [to, setTo] = useState(p.client.email || "");
   const [subject, setSubject] = useState(planSubject(p));
-  const [message, setMessage] = useState(planMessage(p, data.settings));
+  const [message, setMessage] = useState(planMessage(p, data.settings, typeof window !== "undefined" ? window.location.origin : ""));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {

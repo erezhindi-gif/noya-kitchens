@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPlanForClient } from "@/lib/quotes/store";
 import { clientRenders, fdate } from "@/lib/quotes/calc";
+import { verifyPayload } from "@/lib/quotes/auth";
 import KitchenPlan from "@/components/quotes/KitchenPlan";
 import Kitchen3D from "@/components/quotes/Kitchen3D";
 import "@/components/quotes/quote-doc.css";
@@ -12,10 +13,12 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 // Bare plan sheet that the plan PDF route prints: the same header as the quote, the client,
 // the 3D picture and the drawings with measurements. No prices.
-export default async function PrintPlanPage({ params }: { params: { id: string } }) {
+export default async function PrintPlanPage({ params, searchParams }: { params: { id: string }; searchParams: { k?: string } }) {
   const found = await getPlanForClient(params.id);
   if (!found) notFound();
   const { plan: p, settings: st } = found;
+  // a blocked plan prints only with the short-lived key the PDF route makes for Erez
+  if (p.clientView === "blocked" && (await verifyPayload<{ printPlan?: string }>(searchParams.k || ""))?.printPlan !== p.id) notFound();
   return (
     <article className="nq-doc" dir="rtl">
       <div className="nq-bsd">בס״ד</div>
@@ -42,7 +45,7 @@ export default async function PrintPlanPage({ params }: { params: { id: string }
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {clientRenders(p).map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
         <Kitchen3D layout={p.layout} still height={430} />
-        <KitchenPlan layout={p.layout} />
+        {p.clientView !== "3d" && <KitchenPlan layout={p.layout} />}
       </section>
     </article>
   );

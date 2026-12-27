@@ -41,8 +41,9 @@ export async function sendQuoteMail(q: Quote, s: Settings, mail: QuoteMail, orig
 
 /** A kitchen plan to the client: the drawings and 3D as a PDF, no prices. */
 export async function sendPlanMail(p: Plan, s: Settings, mail: QuoteMail, origin: string) {
+  if (p.clientView === "blocked") return { ok: false as const, error: "plan-blocked" };
   const filename = `תכנון ${p.title || "מטבח"}${p.client.name ? ` - ${p.client.name}` : ""} - נויה מטבחים.pdf`;
-  return mailWithPdf(s, mail, `${origin}/api/p/${p.id}/pdf`, filename, planSubject(p), planMessage(p, s));
+  return mailWithPdf(s, mail, `${origin}/api/p/${p.id}/pdf`, filename, planSubject(p), planMessage(p, s, origin));
 }
 
 async function mailWithPdf(s: Settings, mail: QuoteMail, pdfUrl: string, name: string, subject: string, message: string) {
@@ -74,6 +75,7 @@ async function mailWithPdf(s: Settings, mail: QuoteMail, pdfUrl: string, name: s
 }
 
 export const MAIL_ERRORS: Record<string, string> = {
+  "plan-blocked": "התכנון חסום ללקוח. פתח לו אותו קודם במסך התכנון.",
   "no-gmail": "שליחת מיילים עוד לא מחוברת. צריך להדביק סיסמת אפליקציה של Gmail בהגדרות.",
   "bad-email": "כתובת המייל לא תקינה.",
   "pdf-failed": "יצירת ה-PDF נכשלה. נסה שוב.",

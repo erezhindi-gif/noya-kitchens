@@ -3,21 +3,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Quote, Settings } from "@/lib/quotes/types";
 import type { KitchenLayout } from "@/lib/quotes/layout";
-import dynamic from "next/dynamic";
 import DocFrame from "./DocFrame";
-import KitchenPlan from "./KitchenPlan";
-
-const Kitchen3D = dynamic(() => import("./Kitchen3D"), { ssr: false, loading: () => <div className="nqp-3d" style={{ height: 360 }} /> });
+import ClientPlanView from "./ClientPlanView";
 
 /** The client's view of their quote: the sheet, a PDF download and the approve form.
  *  `quote` arrives already stripped of prices; the sheet itself is rendered on the server. */
-export default function ClientQuote({ quote: q, settings, doc, layout, renders = [] }: { quote: Quote; settings: Settings; doc: React.ReactNode; layout?: KitchenLayout; renders?: string[] }) {
+export default function ClientQuote({ quote: q, settings, doc, layout, renders = [], only3d }: { quote: Quote; settings: Settings; doc: React.ReactNode; layout?: KitchenLayout; renders?: string[]; only3d?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
   const approved = q.status === "approved";
-  const [view, setView] = useState<"3d" | "plan">("3d");
 
   const approve = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,14 +44,7 @@ export default function ClientQuote({ quote: q, settings, doc, layout, renders =
         {layout && (
           <section className="nq-card nqp-client">
             <h2>תכנון המטבח</h2>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {renders.map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
-            <div className="sub">בקנה מידה, לפי המידות שבהצעה. {view === "3d" ? "אפשר לסובב ולהתקרב עם האצבע." : "כל המידות בס״מ."}</div>
-            <div className="nqp-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={view === "3d"} className="nq-chip" aria-pressed={view === "3d"} onClick={() => setView("3d")}>תלת-ממד</button>
-              <button type="button" role="tab" aria-selected={view === "plan"} className="nq-chip" aria-pressed={view === "plan"} onClick={() => setView("plan")}>שרטוט עם מידות</button>
-            </div>
-            {view === "3d" ? <Kitchen3D layout={layout} height={360} /> : <KitchenPlan layout={layout} />}
+            <ClientPlanView layout={layout} renders={renders} only3d={only3d} note="בקנה מידה, לפי המידות שבהצעה." />
           </section>
         )}
         <div className="nq-approve nq-card">

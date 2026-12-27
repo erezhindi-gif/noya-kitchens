@@ -295,11 +295,12 @@ export function followUpText(q: Quote, s: Settings, origin: string) {
 /** The plan email (subject and message), sent with the plan's PDF attached. */
 export const planSubject = (p: Plan) => `תכנון ${p.title || "מטבח"} - נויה מטבחים`;
 
-export function planMessage(p: Plan, s: Settings) {
+export function planMessage(p: Plan, s: Settings, origin = "") {
   return [
     `שלום ${p.client.name || ""},`.replace(" ,", ","),
     "",
-    `מצורף התכנון של ${p.title || "המטבח"}: שרטוט עם מידות ותמונת תלת-ממד.`,
+    p.clientView === "3d" ? `מצורפת הדמיית תלת-ממד של ${p.title || "המטבח"}.` : `מצורף התכנון של ${p.title || "המטבח"}: שרטוט עם מידות ותמונת תלת-ממד.`,
+    ...(origin ? [`אפשר גם לסובב אותו בתלת-ממד כאן: ${origin}/p/${p.id}`] : []),
     "אשמח לשמוע מה דעתך ואם יש מה לשנות.",
     "",
     "בברכה,",
@@ -309,13 +310,13 @@ export function planMessage(p: Plan, s: Settings) {
   ].join("\n");
 }
 
-/** WhatsApp text with the link to the plan's PDF (drawings and 3D, no prices). */
+/** WhatsApp text with the link to the client's plan page (3D to turn around, drawings, no prices). */
 export function planWaText(p: Plan, s: Settings, origin: string) {
   const name = (p.client.name || "").trim().split(/\s+/)[0];
   return [
     `שלום${name ? ` ${name}` : ""},`,
-    `מצורף התכנון של ${p.title || "המטבח"}, שרטוט עם מידות ותמונת תלת-ממד:`,
-    `${origin}/api/p/${p.id}/pdf`,
+    `מצורף התכנון של ${p.title || "המטבח"}. בקישור אפשר לסובב אותו בתלת-ממד${p.clientView === "3d" ? "" : " ולראות את השרטוט עם המידות"}:`,
+    `${origin}/p/${p.id}`,
     "אשמח לשמוע מה דעתך ואם יש מה לשנות.",
     "",
     `${s.owner || "ארז"}, נויה מטבחים`,

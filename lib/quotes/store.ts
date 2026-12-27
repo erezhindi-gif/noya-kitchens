@@ -121,7 +121,11 @@ export async function getQuote(id: string): Promise<{ quote: Quote; settings: Se
   return quote ? { quote, settings: withDefaults(d.settings), plan: await planOf(quote) } : null;
 }
 
-const planOf = (q: Quote) => (q.planId ? getPlan(q.planId).catch(() => null) : Promise.resolve(null));
+/** null also when Erez blocked the client from the plan: the quote then opens without it */
+const planOf = async (q: Quote) => {
+  const p = q.planId ? await getPlan(q.planId).catch(() => null) : null;
+  return p?.clientView === "blocked" ? null : p;
+};
 
 /* ---------- kitchen plans ---------- */
 export async function getPlan(id: string): Promise<Plan | null> {

@@ -26,7 +26,7 @@ export default async function PrintQuotePage({ params }: { params: { id: string 
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {clientRenders(found.plan).map((u) => <img key={u} className="nqp-render" src={`${u}?w=1600`} alt="הדמיה של המטבח" />)}
           <Kitchen3D layout={layout} still height={430} />
-          <KitchenPlan layout={layout} />
+          {found.plan?.clientView !== "3d" && <KitchenPlan layout={layout} />}
         </section>
       )}
     </>

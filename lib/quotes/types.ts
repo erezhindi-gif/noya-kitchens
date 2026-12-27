@@ -180,6 +180,9 @@ export type Plan = {
   shownRender?: string;
   /** every picture the client gets, in order (the first is also shownRender) */
   shownRenders?: string[];
+  /** what the client's link shows: missing = everything, "3d" = pictures and 3D without the measured drawings,
+   *  "blocked" = nothing (the link, the PDF, and the plan part of the quote) */
+  clientView?: "3d" | "blocked";
 };
 
 export type AppData = { settings: Settings; pros: Pro[]; cat: CatNode[]; quotes: Quote[]; leads: Lead[]; plans: Plan[] };
