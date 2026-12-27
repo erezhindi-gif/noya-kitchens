@@ -322,7 +322,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
       out.meters.panelsArea += m2(l.island.w, under);
       const nEnds = (ends.start ? 1 : 0) + (ends.end ? 1 : 0);
       if (nEnds) {
-        out.panels.push({ of: "אי", name: `דופן גלויה אי ${SIDE_PANEL} ס״מ (${m2(l.island.d * nEnds, under)} מ״ר)`, w: r1(l.island.d), h: r1(under), qty: nEnds, color });
+        out.panels.push({ of: "אי", name: l.island.legs ? `דופן אי עם מסגרת ורגליים ${l.island.legs}×${l.island.legs} ס״מ (${m2(l.island.d * nEnds, under)} מ״ר)` : `דופן גלויה אי ${SIDE_PANEL} ס״מ (${m2(l.island.d * nEnds, under)} מ״ר)`, w: r1(l.island.d), h: r1(under), qty: nEnds, color });
         out.meters.panelsArea += m2(l.island.d * nEnds, under);
       }
     }

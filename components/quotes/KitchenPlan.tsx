@@ -4,7 +4,7 @@
 import "./plan.css";
 import { polymerDecor, polymerOf, type PolymerModel } from "@/lib/quotes/polymer";
 import {
-  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, crossDepth, standOff, type Stood, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
+  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, islandEndW, mainWallIndex, crossDepth, standOff, type Stood, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
   type BaseUnit, type LayoutWall, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
   fridgeNiche, FRIDGE_BLACK,
 } from "@/lib/quotes/layout";
@@ -380,6 +380,8 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
           </pattern>
         </defs>
         {!island && <rect x={0} y={0} width={length} height={shownTop} fill="#f8f6f2" />}
+        {island && !!layout.island?.legs && [islandEnds(layout).start ? -layout.island.legs : null, islandEnds(layout).end ? length : null].map((x) => x === null ? null
+          : <rect key={"lg" + x} x={x} y={Y(c, h.base - h.counter)} width={layout.island!.legs} height={h.base - h.counter} fill={colorOf(layout.island!.backColor || layout.colors?.front, FRONT_COLORS, FRONT_COLORS.white.hex)} stroke={INK} strokeWidth={0.5} />)}
         {(wall?.openings || []).map((o, i) => {
           const b = openingBox(o), y1 = Math.min(shownTop, b.y + b.h);
           return (
@@ -563,7 +565,7 @@ export function PlanView({ layout }: { layout: KitchenLayout }) {
           <g>
             {l.island.align && l.island.sideGap && (() => {
               // the two passages Erez set: to the main run, and to the cabinets on the side
-              const s = l.island.align === "left" ? -1 : 1, x1 = isl.cx + s * (isl.w / 2 + (islandExtras(l) ? SIDE_PANEL : 0)), x2 = x1 + s * l.island.sideGap;
+              const s = l.island.align === "left" ? -1 : 1, x1 = isl.cx + s * (isl.w / 2 + (islandExtras(l) ? islandEndW(l) : 0)), x2 = x1 + s * l.island.sideGap;
               const y2 = isl.cz - isl.d / 2, y1 = y2 - l.island.gap;
               return (
                 <g stroke={DIM} strokeWidth={0.6}>
@@ -575,6 +577,16 @@ export function PlanView({ layout }: { layout: KitchenLayout }) {
               );
             })()}
             <rect x={isl.cx - isl.w / 2} y={isl.cz - isl.d / 2} width={isl.w} height={isl.d} fill={counter} stroke={LINE} strokeWidth={0.8} />
+            {/* framed ends: a leg at each corner */}
+            {!!l.island.legs && [islandEnds(l).start ? 1 : 0, islandEnds(l).end ? -1 : 0].filter(Boolean).map((s) => {
+              const g = geo[mainWallIndex(l)], t = l.island!.legs!, D = isl.d;
+              const at = (along: number, deep: number, wd: number, dp: number, k: string, f2: string) => {
+                const p = (a: number, b: number) => [isl.cx + g.dx * a + g.nx * b, isl.cz + g.dz * a + g.nz * b] as const;
+                return <polygon key={k} points={poly([p(along, deep), p(along + wd, deep), p(along + wd, deep + dp), p(along, deep + dp)])} fill={f2} stroke={LINE} strokeWidth={0.6} />;
+              };
+              const x0 = s > 0 ? isl.w / 2 : -isl.w / 2 - t;
+              return <g key={"leg" + s}>{at(x0, -D / 2, t, D, "e", counter)}{at(x0, -D / 2, t, t, "a", LINE)}{at(x0, D / 2 - t, t, t, "b", LINE)}</g>;
+            })}
             {islandExtras(l) && islandSeat(l) > 0 && (
               // where the cabinets end and the seating overhang begins
               <line x1={isl.cx - isl.w / 2} x2={isl.cx + isl.w / 2} y1={isl.cz + isl.d / 2 - islandSeat(l)} y2={isl.cz + isl.d / 2 - islandSeat(l)} stroke={INK} strokeWidth={0.5} strokeDasharray="4 3" />
@@ -598,10 +610,12 @@ function IslandBack({ layout }: { layout: KitchenLayout }) {
   const back = colorOf(isl.backColor || layout.colors?.front, FRONT_COLORS, FRONT_COLORS.white.hex);
   const counter = colorOf(layout.colors?.counter, COUNTER_COLORS, COUNTER_COLORS.white_stone.hex);
   // seen from the back, the island's start (its first unit's end) is on the right
-  const L = ends.end ? SIDE_PANEL : 0, R = ends.start ? SIDE_PANEL : 0, W = isl.w + L + R;
+  const EW = islandEndW(layout), L = ends.end ? EW : 0, R = ends.start ? EW : 0, W = isl.w + L + R;
   const pad = 14, top = h.base + 6;
   const f = Math.min(11, Math.max(6, W * 0.024));
+  const t = isl.legs || 0, fr = 3, D = isl.d;
   return (
+    <>
     <figure className="nqp-fig">
       <figcaption>אי · צד הגב (הישיבה){seat ? ` · בליטה ${cm(seat)} ס״מ` : ""}{isl.stools ? ` · ${isl.stools} כיסאות` : ""}</figcaption>
       <svg viewBox={`${-pad} 0 ${W + pad * 2} ${top + pad * 2}`} className="nqp-svg" role="img" aria-label="אי מצד הגב">
@@ -614,6 +628,20 @@ function IslandBack({ layout }: { layout: KitchenLayout }) {
         <text x={W / 2} y={top + f * 1.2} fontSize={f * 0.8} textAnchor="middle" fill={INK}>{cm(W)}</text>
       </svg>
     </figure>
+    {t > 0 && (
+      <figure className="nqp-fig">
+        <figcaption>אי · דופן מהצד: רגליים {cm(t)}×{cm(t)} ומסגרת</figcaption>
+        <svg viewBox={`${-pad * 3} 0 ${D + pad * 6} ${top + pad * 2}`} className="nqp-svg" role="img" aria-label="דופן האי מהצד">
+          <rect x={-2} y={top - h.base} width={D + 2} height={h.counter} fill={counter} stroke={LINE} strokeWidth={0.4} />
+          <rect x={0} y={top - under} width={D} height={under} fill={back} stroke={INK} strokeWidth={0.5} />
+          <rect x={t} y={top - under + t} width={D - 2 * t} height={under - 2 * t} fill="#000" fillOpacity={0.07} stroke={INK} strokeWidth={0.5} />
+          {[t, D - t].map((x) => <line key={x} x1={x} x2={x} y1={top - under} y2={top} stroke={INK} strokeWidth={0.5} />)}
+          <line x1={-pad} x2={D + pad} y1={top} y2={top} stroke={INK} strokeWidth={0.6} />
+          <text x={D / 2} y={top + fr * 3} fontSize={f} textAnchor="middle" fill={INK}>{cm(D)}</text>
+        </svg>
+      </figure>
+    )}
+    </>
   );
 }
 

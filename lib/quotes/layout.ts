@@ -87,6 +87,9 @@ export type KitchenLayout = {
     seat?: number;
     /** a Bluran shade for the back cladding and the exposed side panels; missing = the kitchen's front color. The fronts stay the kitchen's */
     backColor?: string;
+    /** framed ends: a square leg of this size (cm, e.g. 7) at each corner of the island, and in each end a frame of the same
+     *  profile around a sunk panel. The ends are that thick, outside w */
+    legs?: number;
     /** bar stools on the seating side, spread evenly */
     stools?: number;
   };
@@ -339,6 +342,7 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
   if (isl && typeof isl === "object" && Number(isl.w) > 0)
     out.island = { w: num(isl.w, 40, 600, 200), d: num(isl.d, 40, 200, 90), gap: num(isl.gap, 60, 300, 110), base: units(isl.base, BASE_KINDS), ...(isl.align === "left" || isl.align === "right" ? { align: isl.align, ...(Number(isl.sideGap) > 0 ? { sideGap: num(isl.sideGap, 1, 600, 120) } : {}) } : {}),
       ...(Number(isl.seat) > 0 ? { seat: num(isl.seat, 1, 150, 30) } : {}),
+      ...(Number(isl.legs) > 0 ? { legs: num(isl.legs, 3, 15, 7) } : {}),
       ...(typeof isl.backColor === "string" && isl.backColor.trim() ? { backColor: isl.backColor.trim().slice(0, 30) } : {}),
       ...(Number(isl.stools) > 0 ? { stools: Math.round(num(isl.stools, 1, 12, 3)) } : {}) };
   if (r.h && typeof r.h === "object") {
@@ -491,7 +495,7 @@ export function describeLayout(l: KitchenLayout) {
   const lines = l.walls.map((w, i) =>
     `${wallName(l, i)} ${w.length} ס״מ${w.off ? `, הארונות מרוחקים ${w.off} ס״מ מהקיר` : ""}${roomItems(w).length ? `\n  בקיר: ${roomItems(w).join(" | ")}` : ""}\n  תחתון: ${w.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}\n  עליון: ${w.upper.map((x) => u(x, UPPER_LABEL)).join(" | ") || "—"}${w.top?.length ? `
   שורה עליונה: ${w.top.map((x) => u(x, UPPER_LABEL)).join(" | ")}` : ""}`);
-  if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align && l.island.sideGap ? `, מרחק ${l.island.sideGap} ${islandSideFace(l) ? "מהארונות" : "מהקיר"} בצד ${l.island.align === "left" ? "שמאל" : "ימין"}` : l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
+  if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align && l.island.sideGap ? `, מרחק ${l.island.sideGap} ${islandSideFace(l) ? "מהארונות" : "מהקיר"} בצד ${l.island.align === "left" ? "שמאל" : "ימין"}` : l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות` : ""}${l.island.legs ? `, רגל ${l.island.legs}×${l.island.legs} בכל פינה ומסגרת בכל דופן` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
   lines.push(`גבהים: ${hasCounter(l) ? `משטח ${h.base}` : "בלי משטח"}${h.plinth !== DEFAULT_HEIGHTS.plinth ? `, סוקל ${h.plinth}` : ""}${h.floorGap ? `, ניתוק מהרצפה ${h.floorGap}` : ""}, עומק ${h.depth}, עליונים מ-${h.upperFrom} בגובה ${h.upper} ועומק ${h.upperDepth}, שורה עליונה בעומק ${h.topDepth}, ארון גבוה ${h.tall}, תקרה ${h.ceiling}`);
   for (const s of sinkCenters(l)) lines.push(`מרכז כיור: ${s.wall}, ${s.from} ס״מ מהקצה השמאלי של הקיר`);
   const apps = [...l.walls.flatMap((w) => [...w.base, ...w.upper]), ...(l.island?.base || [])].map(applianceText).filter(Boolean);
@@ -527,7 +531,9 @@ export function wallGeometry(l: KitchenLayout): WallGeo[] {
 export const mainWallIndex = (l: KitchenLayout) => (l.walls.length === 3 ? 1 : 0);
 
 /** The island's new options (seating, back color, stools). A plan without any of them looks exactly as before. */
-export const islandExtras = (l: KitchenLayout) => !!(l.island && (l.island.seat || l.island.backColor || l.island.stools));
+export const islandExtras = (l: KitchenLayout) => !!(l.island && (l.island.seat || l.island.backColor || l.island.stools || l.island.legs));
+/** how thick an exposed end of the island is: a side panel, or the frame and its legs */
+export const islandEndW = (l: KitchenLayout) => l.island?.legs || SIDE_PANEL;
 /** how deep the seating overhang is (leaving at least 30 cm of cabinet) */
 export const islandSeat = (l: KitchenLayout) => (l.island ? Math.max(0, Math.min(l.island.seat || 0, l.island.d - 30)) : 0);
 /** which ends of the island are exposed: start = its first unit's end (the main wall's right), end = its last unit's end */
@@ -547,7 +553,7 @@ export function islandBox(l: KitchenLayout) {
   const w = l.walls[mainWallIndex(l)];
   const h = heightsOf(l);
   // sideGap is the free passage, so an exposed end panel (it stands outside w) is not taken out of it
-  const off = l.island.sideGap ? islandSideFace(l) + l.island.sideGap + (islandExtras(l) ? SIDE_PANEL : 0) : 0;
+  const off = l.island.sideGap ? islandSideFace(l) + l.island.sideGap + (islandExtras(l) ? islandEndW(l) : 0) : 0;
   const along = l.island.align === "left" ? off + l.island.w / 2 : l.island.align === "right" ? w.length - off - l.island.w / 2 : w.length / 2;
   const cx = g.x + g.dx * along + g.nx * (h.depth + standsOff(w) + FRONT_THICK + l.island.gap + l.island.d / 2);
   const cz = g.z + g.dz * along + g.nz * (h.depth + standsOff(w) + FRONT_THICK + l.island.gap + l.island.d / 2);

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type * as T from "three";
 import {
-  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, crossDepth, standOff, counterDepth, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
+  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, islandEndW, crossDepth, standOff, counterDepth, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
@@ -735,11 +735,18 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       // back cladding over the whole back of the cabinets, under the overhang
       box(grp, back, isl.w, under, SIDE_PANEL, isl.w / 2, under / 2, seat - SIDE_PANEL / 2);
       // exposed ends: a panel the full depth of the island, floor to counter
-      if (ends.start) box(grp, back, SIDE_PANEL, under, d, -SIDE_PANEL / 2, under / 2, d / 2);
-      if (ends.end) box(grp, back, SIDE_PANEL, under, d, isl.w + SIDE_PANEL / 2, under / 2, d / 2);
+      const ew = islandEndW(l), t = l.island.legs || 0;
+      for (const cx of [ends.start ? -ew / 2 : null, ends.end ? isl.w + ew / 2 : null]) {
+        if (cx === null) continue;
+        if (!t) { box(grp, back, ew, under, d, cx, under / 2, d / 2); continue; }
+        // a leg at each corner, a rail of the same profile above and below, and a panel sunk between them
+        for (const z of [t / 2, d - t / 2]) box(grp, back, t, under, t, cx, under / 2, z);
+        for (const y of [t / 2, under - t / 2]) box(grp, back, t, t, d - 2 * t, cx, y, d / 2);
+        box(grp, back, SIDE_PANEL, under - 2 * t, d - 2 * t, cx, under / 2, d / 2);
+      }
       // the counter: d deep over the cabinets and the seating, 2 cm over the fronts, and over the end panels
       if (hasCounter(l)) {
-        const x0 = ends.start ? -SIDE_PANEL : 0, x1 = isl.w + (ends.end ? SIDE_PANEL : 0);
+        const x0 = ends.start ? -ew : 0, x1 = isl.w + (ends.end ? ew : 0);
         box(grp, counterMat(x1 - x0, d + 2), x1 - x0, h.counter, d + 2, (x0 + x1) / 2, h.base - h.counter / 2, (d + 2) / 2);
       }
       // bar stools on the seating side, spread along the island
