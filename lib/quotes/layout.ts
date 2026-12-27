@@ -353,7 +353,10 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
       ...(typeof isl.backColor === "string" && isl.backColor.trim() ? { backColor: isl.backColor.trim().slice(0, 30) } : {}),
       ...(Number(isl.stools) > 0 ? { stools: Math.round(num(isl.stools, 1, 12, 3)) } : {}),
       ...(isl.stoolStyle === "wood" ? { stoolStyle: "wood" as const } : {}) };
-  const props = (Array.isArray(r.props) ? r.props : []).slice(0, 8).map((p) => p as Record<string, unknown>)
+  // a client that loaded the tool before this field existed sends it as JSON text
+  let rawProps = r.props;
+  if (typeof rawProps === "string") try { rawProps = JSON.parse(rawProps); } catch { rawProps = undefined; }
+  const props = (Array.isArray(rawProps) ? rawProps : []).slice(0, 8).map((p) => p as Record<string, unknown>)
     .filter((p) => p && (p.kind === "coffee" || p.kind === "mixer") && Number(p.wall) >= 0 && Number(p.wall) < walls.length)
     .map((p) => ({ kind: p.kind as "coffee" | "mixer", wall: Math.floor(Number(p.wall)), a: num(p.a, 0, 1500, 0) }));
   if (props.length) out.props = props;
