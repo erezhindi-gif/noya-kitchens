@@ -109,6 +109,24 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
   const setMarked = (urls: string[]) => upd((x) => { x.shownRenders = urls; x.shownRender = urls[0]; });
   const toggleMark = (url: string) => setMarked(marked.includes(url) ? marked.filter((u) => u !== url) : [...marked, url]);
   const [shareBusy, setShareBusy] = useState(false);
+  const [sharedNote, setSharedNote] = useState("");
+  // The files are fetched as soon as a picture is marked: a browser opens its share sheet only right after
+  // the click, so there is no time to download them then.
+  const files = useRef(new Map<string, Promise<Blob>>());
+  const fileOf = (url: string) => {
+    let f = files.current.get(url);
+    if (!f) {
+      f = fetch(`/_next/image?url=${encodeURIComponent(url)}&w=1920&q=90`, { headers: { Accept: "image/jpeg" } })
+        .then((r) => { if (!r.ok) throw new Error("img"); return r.blob(); });
+      f.catch(() => files.current.delete(url));
+      files.current.set(url, f);
+    }
+    return f;
+  };
+  const markedKey = marked.join(" ");
+  useEffect(() => {
+    if (markedKey && "canShare" in navigator) markedKey.split(" ").forEach((u) => fileOf(u).catch(() => null));
+  }, [markedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The marked pictures themselves into WhatsApp: the share sheet of the phone or of Windows (WhatsApp is picked there).
   // Where files can't be shared, WhatsApp opens with the client's chat and links to the pictures.
   const onSharePics = async () => {
@@ -117,25 +135,25 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
     setShareBusy(true);
     const text = `שלום${p.client.name ? " " + p.client.name.split(" ")[0] : ""}, מצורפות תמונות של ${p.title || "המטבח"} מנויה מטבחים`;
     try {
-      const files = await Promise.all(marked.map(async (u, i) => {
-        const r = await fetch(`/_next/image?url=${encodeURIComponent(u)}&w=1920&q=90`, { headers: { Accept: "image/jpeg" } });
-        if (!r.ok) throw new Error("img");
-        const b = await r.blob();
-        return new File([b], `נויה מטבחים - ${p.client.name || "תכנון"} ${i + 1}.jpg`.replace(/[\\/:*?"<>|]/g, ""), { type: b.type || "image/jpeg" });
+      const pics = await Promise.all(marked.map(async (u, i) => {
+        const b = await fileOf(u);
+        return new File([b], `נויה מטבחים - ${p.client.name || "תכנון"} ${i + 1}.${b.type === "image/png" ? "png" : "jpg"}`.replace(/[\\/:*?"<>|]/g, ""), { type: b.type || "image/jpeg" });
       }));
-      if (navigator.canShare?.({ files })) {
-        await navigator.share({ files, text });
+      if (navigator.canShare?.({ files: pics })) {
+        await navigator.share({ files: pics, text });
         setShareBusy(false);
         return;
       }
     } catch (e) {
-      if ((e as Error)?.name === "AbortError") { setShareBusy(false); return; }
+      setShareBusy(false);
+      const name = (e as Error)?.name;
+      if (name === "AbortError") return;
+      return setSharedNote(name === "NotAllowedError" ? "התמונות מוכנות, לחץ שוב" : "לא הצלחתי להכין את התמונות. נסה שוב");
     }
     setShareBusy(false);
     if (!p.client.phone) return setSharedNote("חסר טלפון של הלקוח");
     window.open(waText(p.client.phone, [text + ":", ...marked.map((u) => `${u}?w=1600`)].join("\n")), "_blank");
   };
-  const [sharedNote, setSharedNote] = useState("");
   const q = quoteOf(p, data.quotes);
   const who = p.client.name || "הלקוח";
   // the client's request ("פניות") with the same name: its phone and email fill the plan
