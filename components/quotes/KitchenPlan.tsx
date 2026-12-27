@@ -350,6 +350,7 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
   const stoodWall = layout !== real && !island ? layout.walls[Number(at)] : undefined;
   if (stoodWall) { base = stoodWall.base; upper = stoodWall.upper; top = stoodWall.top || []; }
   const c = ctxOf(layout, length);
+  if (island && layout.island?.plinth) c.plinth = colorOf(layout.island.plinth, FRONT_COLORS, c.plinth);
   const { h } = c;
   const splash = island || !hasCounter(layout) ? 0 : layout.counter?.splash || 0;
   const hasUpper = upper.some((u) => u.kind !== "gap");

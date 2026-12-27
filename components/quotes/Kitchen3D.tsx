@@ -424,6 +424,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     const z = depth; // the body; its front comes on top of it
     const atNum = at === "island" ? ("island" as const) : Number(at);
     const pl = placed(units);
+    const plinthMat = at === "island" && l.island?.plinth ? matOf(l.island.plinth, mats.plinth) : mats.plinth;
     for (let idx = 0; idx < pl.length; idx++) {
       const u = pl[idx];
       const x = u.a, w = u.w, n = partsOf(u.kind, u.w, u.n);
@@ -435,7 +436,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
         if (c.w > 0.01) {
           // at the start of a run the plinth goes on to the other run's plinth, which stands 6 cm back
           const pa = c.a > 0 ? c.a - 6 : c.a, pw = c.a + c.w - pa;
-          if (hs.plinth > 0) box(p, mats.plinth, pw, hs.plinth, cd - 6, x + pa + pw / 2, hs.plinth / 2, (cd - 6) / 2);
+          if (hs.plinth > 0) box(p, plinthMat, pw, hs.plinth, cd - 6, x + pa + pw / 2, hs.plinth / 2, (cd - 6) / 2);
           body(p, mats.carcass, x + c.a, f0, c.w, f1 - f0, cd, u);
         }
         if (c.filler.w > 0.01) frontPanel(p, matOf(u.color, mats.front), x + c.filler.a, f0, c.filler.w + 0.4, fh, cd, u.cornerType ? "top" : undefined, r(-1));
@@ -474,7 +475,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       const tall = u.kind === "tall" || u.kind === "tall_oven";
       const fm = unitMats(u, mats.front);
       const by = u.y ?? f0, dd = u.d ?? depth, zz = dd;
-      if (u.y === undefined && hs.plinth > 0) box(p, mats.plinth, w, hs.plinth, dd - 6, x + w / 2, hs.plinth / 2, (dd - 6) / 2);
+      if (u.y === undefined && hs.plinth > 0) box(p, plinthMat, w, hs.plinth, dd - 6, x + w / 2, hs.plinth / 2, (dd - 6) / 2);
       if (u.kind === "open") {
         niche(p, matOf(u.color, mats.front), x, by, w, (u.h ?? f1 - by), dd + 1.8, u.recess ?? dd + 1, u.frame ?? 2, n, r(-1));
         continue;

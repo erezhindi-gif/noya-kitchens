@@ -618,6 +618,12 @@ export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, vi
               <label className="nqp-num">ישיבה מאחור (ס״מ)<input className="in num" type="number" placeholder="0" value={layout.island.seat || ""} onChange={(e) => up((l) => { const v = Number(e.target.value) || 0; if (v > 0) l.island!.seat = v; else delete l.island!.seat; })} /></label>
               <label className="nqp-num" title="רגל בכל פינה ומסגרת בכל דופן, למשל 7. הדפנות בעובי הזה, מחוץ לאורך הארונות">רגליים ומסגרת<input className="in num" type="number" placeholder="0" value={layout.island.legs || ""} onChange={(e) => up((l) => { const v = Number(e.target.value) || 0; if (v > 0) l.island!.legs = v; else delete l.island!.legs; })} /></label>
               <label className="nqp-num">כיסאות<input className="in num" type="number" placeholder="0" value={layout.island.stools || ""} onChange={(e) => up((l) => { const v = Math.round(Number(e.target.value) || 0); if (v > 0) l.island!.stools = v; else delete l.island!.stools; })} /></label>
+              <label className="nqp-num">סוקל האי
+                <select className="in" style={{ width: "auto" }} value={layout.island.plinth ? "own" : ""} onChange={(e) => up((l) => { const v = l.island!.backColor || l.colors?.front; if (e.target.value && v) l.island!.plinth = v; else delete l.island!.plinth; })}>
+                  <option value="">כמו במטבח</option>
+                  <option value="own">כמו הגב והדופן</option>
+                </select>
+              </label>
               <div className="nqp-num">צבע גב ודופן
                 <button type="button" className="in nqb-field" onClick={() => setPickBack(true)}><span className="nqb-dot" style={swatchStyle(layout.island.backColor || c.front)} />{layout.island.backColor ? colorLabel(layout.island.backColor, "") : "כמו החזיתות"}</button>
               </div>
