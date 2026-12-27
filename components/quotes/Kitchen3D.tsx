@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type * as T from "three";
 import {
-  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
+  COUNTER_COLORS, FRONT_COLORS, FRONT_THICK, SIDE_PANEL, FRIDGE_BLACK, fridgeNiche, beamHeight, sidesOf, type Sides, colorOf, corniceBoxes, handleOf, columnParts, openingBox, cornerPart, crossDepth, standOff, counterDepth, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, tvSize, mainWallIndex, partsOf, placed, drawerHeights, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
@@ -92,7 +92,8 @@ function shade(three: Three, hex: string, k: number) {
 }
 
 /** Builds the whole kitchen as one group, in meters. */
-function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
+function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
+  const l = standOff(layout);
   const h = heightsOf(l);
   const front = colorOf(l.colors?.front, FRONT_COLORS, FRONT_COLORS.white.hex);
   const upper = colorOf(l.colors?.upper || l.colors?.front, FRONT_COLORS, front);
@@ -430,12 +431,14 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
       if (u.kind === "gap") continue;
       if (u.kind === "corner") {
         // a closed corner cabinet: only its filler strip shows, without a handle
-        const c = cornerPart(units, idx, depth);
+        const c = cornerPart(units, idx, crossDepth(l, atNum, idx)), cd = u.d ?? depth;
         if (c.w > 0.01) {
-          if (hs.plinth > 0) box(p, mats.plinth, c.w, hs.plinth, depth - 6, x + c.a + c.w / 2, hs.plinth / 2, (depth - 6) / 2);
-          body(p, mats.carcass, x + c.a, f0, c.w, f1 - f0, z, u);
+          // at the start of a run the plinth goes on to the other run's plinth, which stands 6 cm back
+          const pa = c.a > 0 ? c.a - 6 : c.a, pw = c.a + c.w - pa;
+          if (hs.plinth > 0) box(p, mats.plinth, pw, hs.plinth, cd - 6, x + pa + pw / 2, hs.plinth / 2, (cd - 6) / 2);
+          body(p, mats.carcass, x + c.a, f0, c.w, f1 - f0, cd, u);
         }
-        if (c.filler.w > 0.01) frontPanel(p, matOf(u.color, mats.front), x + c.filler.a, f0, c.filler.w + 0.4, fh, z, u.cornerType ? "top" : undefined, r(-1));
+        if (c.filler.w > 0.01) frontPanel(p, matOf(u.color, mats.front), x + c.filler.a, f0, c.filler.w + 0.4, fh, cd, u.cornerType ? "top" : undefined, r(-1));
         continue;
       }
       if (u.kind === "fridge") {
@@ -570,10 +573,11 @@ function buildKitchen(three: Three, l: KitchenLayout, showInside = false) {
     if (withCounter && hasCounter(l)) {
       const over = (l.counter?.over ?? 2) + FRONT_THICK, spans = counterSpansOver(l, atNum, units, depth);
       spans.forEach((s, k) => {
-        box(p, counterMat(s.w, depth + over), s.w, hs.counter, depth + over, s.a + s.w / 2, hs.base - hs.counter / 2, (depth + over) / 2);
+        const cd = counterDepth(units, s, depth);
+        box(p, counterMat(s.w, cd + over), s.w, hs.counter, cd + over, s.a + s.w / 2, hs.base - hs.counter / 2, (cd + over) / 2);
         if (l.counter?.splash) box(p, counterMat(s.w, l.counter.splash), s.w, l.counter.splash, 1, s.a + s.w / 2, hs.base + l.counter.splash / 2, 0.5);
-        if (fall?.left && k === 0) box(p, counterMat(depth + over, hs.base), hs.counter, hs.base, depth + over, s.a - hs.counter / 2, hs.base / 2, (depth + over) / 2);
-        if (fall?.right && k === spans.length - 1) box(p, counterMat(depth + over, hs.base), hs.counter, hs.base, depth + over, s.a + s.w + hs.counter / 2, hs.base / 2, (depth + over) / 2);
+        if (fall?.left && k === 0) box(p, counterMat(cd + over, hs.base), hs.counter, hs.base, cd + over, s.a - hs.counter / 2, hs.base / 2, (cd + over) / 2);
+        if (fall?.right && k === spans.length - 1) box(p, counterMat(cd + over, hs.base), hs.counter, hs.base, cd + over, s.a + s.w + hs.counter / 2, hs.base / 2, (cd + over) / 2);
       });
     }
   };

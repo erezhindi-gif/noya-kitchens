@@ -51,6 +51,9 @@ export type RoomPoint = { kind: "water" | "drain" | "power" | "gas"; a: number; 
 export type LayoutWall = {
   length: number; base: BaseUnit[]; upper: UpperUnit[]; /** second row, above the uppers up to the ceiling */ top?: UpperUnit[];
   openings?: Opening[]; obstacles?: Obstacle[]; points?: RoomPoint[];
+  /** how far the whole run stands off its wall, cm (e.g. 10, so a deep fridge fits): the cabinets keep their own depth, only
+   *  the counter and an exposed side panel go back to the wall */
+  off?: number;
   /** which wall of the room drawing this is (its index there), so its cabinets stay with it when kitchen walls change */
   src?: number;
 };
@@ -326,7 +329,7 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
     }));
     const points = list(x.points).filter((o) => (Object.keys(POINT_LABEL) as string[]).includes(o.kind as string)).map((o) => ({ kind: o.kind as RoomPoint["kind"], a: num(o.a, 0, 1500, 0), y: num(o.y, 0, 400, 60) }));
     return {
-      length: num(x.length, 30, 1500, 300), base: units(x.base, BASE_KINDS), upper: units(x.upper, UPPER_KINDS), ...(top.length ? { top } : {}),
+      length: num(x.length, 30, 1500, 300), ...(Number(x.off) > 0 ? { off: num(x.off, 0.5, 60, 10) } : {}), base: units(x.base, BASE_KINDS), upper: units(x.upper, UPPER_KINDS), ...(top.length ? { top } : {}),
       ...(openings.length ? { openings } : {}), ...(obstacles.length ? { obstacles } : {}), ...(points.length ? { points } : {}),
     };
   });
@@ -486,7 +489,7 @@ export function describeLayout(l: KitchenLayout) {
     ...(w.points || []).map((o) => `נקודת ${POINT_LABEL[o.kind]} מ-${o.a} בגובה ${o.y}`),
   ];
   const lines = l.walls.map((w, i) =>
-    `${wallName(l, i)} ${w.length} ס״מ${roomItems(w).length ? `\n  בקיר: ${roomItems(w).join(" | ")}` : ""}\n  תחתון: ${w.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}\n  עליון: ${w.upper.map((x) => u(x, UPPER_LABEL)).join(" | ") || "—"}${w.top?.length ? `
+    `${wallName(l, i)} ${w.length} ס״מ${w.off ? `, הארונות מרוחקים ${w.off} ס״מ מהקיר` : ""}${roomItems(w).length ? `\n  בקיר: ${roomItems(w).join(" | ")}` : ""}\n  תחתון: ${w.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}\n  עליון: ${w.upper.map((x) => u(x, UPPER_LABEL)).join(" | ") || "—"}${w.top?.length ? `
   שורה עליונה: ${w.top.map((x) => u(x, UPPER_LABEL)).join(" | ")}` : ""}`);
   if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align && l.island.sideGap ? `, מרחק ${l.island.sideGap} ${islandSideFace(l) ? "מהארונות" : "מהקיר"} בצד ${l.island.align === "left" ? "שמאל" : "ימין"}` : l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
   lines.push(`גבהים: ${hasCounter(l) ? `משטח ${h.base}` : "בלי משטח"}${h.plinth !== DEFAULT_HEIGHTS.plinth ? `, סוקל ${h.plinth}` : ""}${h.floorGap ? `, ניתוק מהרצפה ${h.floorGap}` : ""}, עומק ${h.depth}, עליונים מ-${h.upperFrom} בגובה ${h.upper} ועומק ${h.upperDepth}, שורה עליונה בעומק ${h.topDepth}, ארון גבוה ${h.tall}, תקרה ${h.ceiling}`);
@@ -529,10 +532,12 @@ export const islandExtras = (l: KitchenLayout) => !!(l.island && (l.island.seat 
 export const islandSeat = (l: KitchenLayout) => (l.island ? Math.max(0, Math.min(l.island.seat || 0, l.island.d - 30)) : 0);
 /** which ends of the island are exposed: start = its first unit's end (the main wall's right), end = its last unit's end */
 export const islandEnds = (l: KitchenLayout) => ({ start: l.island?.align !== "right" || !!l.island.sideGap, end: l.island?.align !== "left" || !!l.island.sideGap });
+/** how far a run stands off its wall, in a plan as saved and in one ready to draw (see standOff) */
+const standsOff = (w: LayoutWall & { stood?: number }) => w.off || w.stood || 0;
 /** how far the cabinets on the island's align side come out of their wall (0 = no cabinets there) */
 export function islandSideFace(l: KitchenLayout) {
   const main = mainWallIndex(l), side = l.walls[l.island?.align === "left" ? main - 1 : main + 1];
-  return side?.base.some((u) => u.kind !== "gap") ? heightsOf(l).depth + FRONT_THICK : 0;
+  return side?.base.some((u) => u.kind !== "gap") ? heightsOf(l).depth + standsOff(side) + FRONT_THICK : 0;
 }
 
 /** Island placement in plan: centered on the main wall's run (or flush with its left/right end, or sideGap cm from the cabinets there), `gap` cm in front of the base cabinets. */
@@ -544,8 +549,8 @@ export function islandBox(l: KitchenLayout) {
   // sideGap is the free passage, so an exposed end panel (it stands outside w) is not taken out of it
   const off = l.island.sideGap ? islandSideFace(l) + l.island.sideGap + (islandExtras(l) ? SIDE_PANEL : 0) : 0;
   const along = l.island.align === "left" ? off + l.island.w / 2 : l.island.align === "right" ? w.length - off - l.island.w / 2 : w.length / 2;
-  const cx = g.x + g.dx * along + g.nx * (h.depth + FRONT_THICK + l.island.gap + l.island.d / 2);
-  const cz = g.z + g.dz * along + g.nz * (h.depth + FRONT_THICK + l.island.gap + l.island.d / 2);
+  const cx = g.x + g.dx * along + g.nx * (h.depth + standsOff(w) + FRONT_THICK + l.island.gap + l.island.d / 2);
+  const cz = g.z + g.dz * along + g.nz * (h.depth + standsOff(w) + FRONT_THICK + l.island.gap + l.island.d / 2);
   return { cx, cz, w: l.island.w, d: l.island.d };
 }
 
@@ -570,6 +575,36 @@ export function cornerPart(units: BaseUnit[], index: number, depth: number) {
   const strip = Math.max(0, u.w - depth);
   if (index === 0 && units.length > 1) return { a: depth, w: strip, filler: { a: depth, w: strip } };
   return { a: 0, w: u.w, filler: { a: 0, w: strip } };
+}
+
+/** The layout to draw: on a run that stands off its wall every front comes that much forward. d becomes the distance from the
+ *  wall to the front, own keeps the cabinet's real depth (for the labels) and stood how far the run stands off. */
+export type Stood = { own?: number };
+export function standOff(l: KitchenLayout): KitchenLayout & { walls: (LayoutWall & { stood?: number })[] } {
+  if (!l.walls.some((w) => w.off)) return l;
+  const h = heightsOf(l);
+  return { ...l, walls: l.walls.map((w) => {
+    if (!w.off) return w;
+    const { off, ...rest } = w;
+    const fwd = <U extends { d?: number }>(u: U, d: number): U & Stood => ({ ...u, d: d + off, own: d });
+    return { ...rest, stood: off, base: w.base.map((u) => fwd(u, u.d ?? h.depth)), upper: w.upper.map((u) => fwd(u, upperBox(u, h, "upper").d)), ...(w.top ? { top: w.top.map((u) => fwd(u, upperBox(u, h, "top").d)) } : {}) };
+  }) };
+}
+
+/** How deep the run that crosses a corner is (its corner cabinet's own depth, or the kitchen's): what cornerPart measures the
+ *  strip from. A run that stands 10 cm off its wall (70 deep for a deep fridge) still leaves a strip of 7 on both sides. */
+export function crossDepth(l: KitchenLayout, at: number | "island", index: number) {
+  const h = heightsOf(l);
+  if (at === "island") return h.depth;
+  const start = index === 0 && l.walls[at].base.length > 1;
+  const wall = l.walls[start ? at - 1 : at + 1], run = wall?.base || [];
+  const c = start ? run[run.length - 1] : run[0];
+  return (c?.kind === "corner" ? c.d ?? h.depth : h.depth) + (wall?.off || 0);
+}
+/** How deep the counter's body is over a piece of a run: a run deeper than the kitchen's depth takes the counter with it */
+export function counterDepth(us: BaseUnit[], span: { a: number; w: number }, depth: number) {
+  const ds = placed(us).filter((u) => u.kind !== "gap" && u.a < span.a + span.w - 0.5 && u.a + u.w > span.a + 0.5).map((u) => u.d ?? depth);
+  return ds.length ? Math.max(depth, Math.min(...ds)) : depth;
 }
 
 /** The cornice of a wall: above the highest cabinets at each place along the wall */
@@ -658,7 +693,7 @@ export function sidesOf(l: KitchenLayout, at: number | "island", row: "base" | U
  *  always goes over the side panel and the wall filler) */
 export function counterSpansOver(l: KitchenLayout, at: number | "island", units: BaseUnit[], depth = DEFAULT_HEIGHTS.depth) {
   const pl = placed(units);
-  return counterSpans(units, depth).map((s) => {
+  return counterSpans(units, at === "island" ? depth : crossDepth(l, at, 0)).map((s) => {
     const first = pl.findIndex((u) => Math.abs(u.a - s.a) < 0.01 && u.kind !== "corner");
     const last = pl.findIndex((u) => Math.abs(u.a + u.w - (s.a + s.w)) < 0.01 && u.kind !== "corner");
     const L = first >= 0 && sidesOf(l, at, "base", first).left ? SIDE_PANEL : 0;

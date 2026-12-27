@@ -770,6 +770,7 @@ const handler = createMcpHandler(
           walls: z.array(z.object({
             length: z.number().describe("אורך הקיר בס״מ"), base: z.array(baseUnit), upper: z.array(upperUnit),
             top: z.array(upperUnit).optional().describe("שורה שנייה של ארונות עליונים, מעל העליונים ועד התקרה (ברירת מחדל: עומק 60, באותו מישור של התחתונים)"),
+            off: z.number().optional().describe("כל הארונות בקיר מרוחקים מהקיר, בס״מ (למשל 10 כדי שמקרר עמוק ייכנס). הארונות נשארים בעומק הרגיל, לא מגדילים d. הפינה בקיר שאחריו גדלה באותה מידה: 67 ועוד 10 = 77"),
             openings: z.array(z.object({ kind: z.enum(["window", "door"]), a: z.number().describe("מרחק מהקצה השמאלי של הקיר"), w: z.number(), y: z.number().optional().describe("תחתית מהרצפה: חלון 100, דלת 0 כברירת מחדל"), h: z.number().optional().describe("גובה: חלון 120, דלת 210 כברירת מחדל") })).optional().describe("חלונות ודלתות בקיר"),
             obstacles: z.array(z.object({ kind: z.enum(["column", "beam"]), a: z.number(), w: z.number(), d: z.number().describe("כמה בולט מהקיר"), h: z.number().optional().describe("קורה: גובה מתחת לתקרה, ברירת מחדל 30") })).optional().describe("עמודים וקורות"),
             points: z.array(z.object({ kind: z.enum(["water", "drain", "power", "gas"]), a: z.number(), y: z.number() })).optional().describe("נקודות מים, ניקוז, חשמל וגז: מרחק מהקצה וגובה"),

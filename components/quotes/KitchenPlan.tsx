@@ -4,7 +4,7 @@
 import "./plan.css";
 import { polymerDecor, polymerOf, type PolymerModel } from "@/lib/quotes/polymer";
 import {
-  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
+  BASE_LABEL, COUNTER_COLORS, PART_LABEL, POINT_LABEL, beamHeight, handleOf, sidesOf, SIDE_PANEL, FRONT_THICK, openingBox, FRONT_COLORS, baseUnitTop, colorOf, corniceBoxes, columnParts, cornerPart, crossDepth, standOff, type Stood, counterSpans, counterSpansOver, wallFillers, besideFiller, WALL_FILLER, endWallLen, frontsFrom, hasCounter, heightsOf, islandBox, islandEnds, islandExtras, islandSeat, panelHeights, partsOf, placed, tvSize, drawerHeights, wallSides, tallOvenParts, tallDoors, shelfYs, onCounter, tallHandleRight, sideHandleY, upperBox, wallGeometry, wallName,
   type BaseUnit, type LayoutWall, type KitchenLayout, type LayoutHeights, type UpperRow, type UpperUnit,
   fridgeNiche, FRIDGE_BLACK,
 } from "@/lib/quotes/layout";
@@ -169,7 +169,7 @@ function BaseShape({ c, u, x, units, index, at }: { c: Ctx; u: BaseUnit; x: numb
     case "corner": {
       // the corner cabinet: the dead square behind the other run is hatched and crossed, at the height of the
       // fronts; the filler strip shows without a handle
-      const p = cornerPart(units, index, h.depth);
+      const p = cornerPart(units, index, crossDepth(c.layout, at === "island" ? "island" : Number(at), index));
       const hatchA = index === 0 && units.length > 1 ? 0 : p.filler.w;
       return (
         <>
@@ -251,7 +251,7 @@ function UpperShape({ c, u, x, row, depthTag, r }: { c: Ctx; u: UpperUnit; x: nu
   return (
     <g>
       {shape}
-      <text x={x + u.w / 2} y={Y(c, y0 + uh / 2) + c.f * 0.3} fontSize={c.f * 0.7} textAnchor="middle" fill={u.kind === "open" ? INK : isDark(u.color ? colorOf(u.color, FRONT_COLORS, c.upper) : c.upper) ? "#f3efe8" : DIM} direction="rtl">עומק {cm(d)}</text>
+      <text x={x + u.w / 2} y={Y(c, y0 + uh / 2) + c.f * 0.3} fontSize={c.f * 0.7} textAnchor="middle" fill={u.kind === "open" ? INK : isDark(u.color ? colorOf(u.color, FRONT_COLORS, c.upper) : c.upper) ? "#f3efe8" : DIM} direction="rtl">עומק {cm((u as Stood).own ?? d)}</text>
     </g>
   );
 }
@@ -344,6 +344,11 @@ function ctxOf(l: KitchenLayout, length: number): Ctx {
 
 /** Front view of one run of cabinets (a wall, or the island). */
 export function Elevation({ layout, title, length, base, upper, top = [], island = false, at, wallL = false, wallR = false, wall, fallL = false, fallR = false }: { layout: KitchenLayout; title: string; length: number; base: BaseUnit[]; upper: UpperUnit[]; top?: UpperUnit[]; island?: boolean; at: string; /** a wall stands across this end */ wallL?: boolean; wallR?: boolean; /** what the room has on this wall */ wall?: LayoutWall; /** the counter runs down to the floor at this end */ fallL?: boolean; fallR?: boolean }) {
+  const depthTag = top.some((u) => u.kind !== "gap") || upper.some((u) => u.d !== undefined) || top.some((u) => u.d !== undefined);
+  const real = layout;
+  layout = standOff(layout);
+  const stoodWall = layout !== real && !island ? layout.walls[Number(at)] : undefined;
+  if (stoodWall) { base = stoodWall.base; upper = stoodWall.upper; top = stoodWall.top || []; }
   const c = ctxOf(layout, length);
   const { h } = c;
   const splash = island || !hasCounter(layout) ? 0 : layout.counter?.splash || 0;
@@ -351,7 +356,6 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
   const hasTop = top.some((u) => u.kind !== "gap");
   const reach = (us: UpperUnit[], row: UpperRow) => us.filter((u) => u.kind !== "gap").map((u) => { const b = upperBox(u, h, row); return b.y0 + b.hh; });
   const highest = Math.max(0, ...reach(upper, "upper"), ...reach(top, "top"));
-  const depthTag = hasTop || upper.some((u) => u.d !== undefined) || top.some((u) => u.d !== undefined);
   const hasTall = base.some((u) => ["fridge", "tall", "tall_oven"].includes(u.kind));
   const baseReach = Math.max(0, ...base.map((u) => baseUnitTop(u, h)));
   const hasHood = upper.some((u) => u.kind === "hood");
@@ -473,7 +477,8 @@ export function Elevation({ layout, title, length, base, upper, top = [], island
 }
 
 /** The kitchen from above: walls, cabinet runs, sink and cooktop, island, wall lengths. */
-export function PlanView({ layout: l }: { layout: KitchenLayout }) {
+export function PlanView({ layout }: { layout: KitchenLayout }) {
+  const l = standOff(layout);
   const geo = wallGeometry(l);
   const h = heightsOf(l);
   const isl = islandBox(l);
@@ -509,17 +514,19 @@ export function PlanView({ layout: l }: { layout: KitchenLayout }) {
               {placed(w.base).map((u, k) => {
                 if (u.kind === "gap") return null;
                 if (u.kind === "corner") {
-                  const p = cornerPart(w.base, k, h.depth);
+                  const p = cornerPart(w.base, k, crossDepth(l, i, k)), cd = (u.d ?? h.depth) + FRONT_THICK;
                   if (p.w <= 0.01) return null;
-                  return <polygon key={k} points={poly([P(g, u.a + p.a, 0), P(g, u.a + p.a + p.w, 0), P(g, u.a + p.a + p.w, h.depth), P(g, u.a + p.a, h.depth)])} fill={counter} stroke={LINE} strokeWidth={0.6} />;
+                  return <polygon key={k} points={poly([P(g, u.a + p.a, 0), P(g, u.a + p.a + p.w, 0), P(g, u.a + p.a + p.w, cd), P(g, u.a + p.a, cd)])} fill={counter} stroke={LINE} strokeWidth={0.6} />;
                 }
                 const tall = ["fridge", "tall", "tall_oven", "panel", "column"].includes(u.kind);
                 const fill = u.kind === "fridge" ? (u.color ? colorOf(u.color, FRONT_COLORS, STEEL) : STEEL) : tall || !hasCounter(l) ? (u.color ? colorOf(u.color, FRONT_COLORS, front) : front) : counter;
                 const dp = (u.d ?? h.depth) + FRONT_THICK;
-                const c = P(g, u.a + u.w / 2, dp / 2);
+                // off its wall: a tall unit leaves the gap behind it, a base one has the counter over it
+                const bk = tall ? (l.walls[i] as { stood?: number }).stood || 0 : 0;
+                const c = P(g, u.a + u.w / 2, (bk + dp) / 2);
                 return (
                   <g key={k}>
-                    <polygon points={poly([P(g, u.a, 0), P(g, u.a + u.w, 0), P(g, u.a + u.w, dp), P(g, u.a, dp)])} fill={fill} stroke={LINE} strokeWidth={0.6} />
+                    <polygon points={poly([P(g, u.a, bk), P(g, u.a + u.w, bk), P(g, u.a + u.w, dp), P(g, u.a, dp)])} fill={fill} stroke={LINE} strokeWidth={0.6} />
                     {u.kind === "sink" && u.sink?.bowls === 2 && <line x1={c[0]} x2={c[0]} y1={c[1] - 20} y2={c[1] + 20} stroke={LINE} strokeWidth={0.8} transform={g.dz ? `rotate(90 ${c[0]} ${c[1]})` : undefined} />}
                     {u.kind === "sink" && <rect x={c[0] - Math.min(u.w - 14, 50) / 2} y={c[1] - 20} width={Math.min(u.w - 14, 50)} height={40} rx={5} fill="#b8bdc1" stroke={LINE} strokeWidth={0.5} transform={g.dz ? `rotate(90 ${c[0]} ${c[1]})` : undefined} />}
                     {u.kind === "cooktop" && [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz], j) => (

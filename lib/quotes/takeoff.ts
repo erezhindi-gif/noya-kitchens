@@ -3,7 +3,7 @@
 // as the drawing. The building rules below are defaults Erez can change in the settings.
 import { polymerOf } from "./polymer";
 import {
-  type Sides, BASE_LABEL, PART_LABEL, UPPER_LABEL, applianceText, baseUnitTop, colorName, fillerColor, columnParts, cornerPart, corniceBoxes, frontsFrom, hasCounter, heightsOf, panelHeights, partsOf, placed, sidesOf, tallOvenParts, tallDoors, drawerHeights, onCounter, tvSize, upperBox, wallName, SIDE_PANEL, FRONT_THICK, fridgeNiche, wallSides, WALL_FILLER, islandEnds, islandExtras, islandSeat,
+  type Sides, BASE_LABEL, PART_LABEL, UPPER_LABEL, applianceText, baseUnitTop, colorName, fillerColor, columnParts, cornerPart, crossDepth, corniceBoxes, frontsFrom, hasCounter, heightsOf, panelHeights, partsOf, placed, sidesOf, tallOvenParts, tallDoors, drawerHeights, onCounter, tvSize, upperBox, wallName, SIDE_PANEL, FRONT_THICK, fridgeNiche, wallSides, WALL_FILLER, islandEnds, islandExtras, islandSeat,
   type BaseUnit, type KitchenLayout, type LayoutHeights, type UpperUnit,
 } from "./layout";
 
@@ -76,9 +76,11 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
   };
   const colorAt = (u: { color?: string; fronts?: string[] }, i: number, base?: string) => u.fronts?.[i] || u.color || base;
 
+  let off = 0; // how far the run being counted stands off its wall
   /** a finished 2 cm panel on every side nothing covers */
   /** topY: where the panels end; beside a lower unit a panel starts on its counter (leftFrom/rightFrom) */
-  const sidePanels = (of: string, sides: Sides, d: number, hh: number, color?: string, topY?: number) => {
+  const sidePanels = (of: string, sides: Sides, d0: number, hh: number, color?: string, topY?: number) => {
+    const d = d0 + off; // off its wall: an exposed panel goes back to the wall, to hide the gap
     // the panel's turn under a full-depth cabinet beside it
     for (const cap of [sides.left ? sides.leftCap : undefined, sides.right ? sides.rightCap : undefined]) {
       if (cap) out.panels.push({ of, name: `דופן אופקית מתחת לארון ${SIDE_PANEL} ס״מ`, w: r1(cap.b - cap.a), h: r1(cap.d + FRONT_THICK), qty: 1, color: colorName(color) });
@@ -96,6 +98,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
   };
   const doBase = (units: BaseUnit[], letter: string, wall: string, depth: number, at: number | "island") => {
     const f0 = frontsFrom(h), f1 = h.base - h.counter;
+    off = at === "island" ? 0 : l.walls[at].off || 0;
     let seq = 0;
     placed(units).forEach((u0, i) => {
       if (u0.kind === "gap") return;
@@ -107,11 +110,11 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
       if (applianceText(u)) out.appliances.push({ of: no, text: applianceText(u) });
       const add = (hh: number, fronts: number, note = "") => out.cabinets.push({ no, wall, row: "תחתון", kind: label, from: u.a, bottom: by, w: u.w, h: r1(hh), d, fronts, note });
       if (u.kind === "corner") {
-        const c = cornerPart(units, i, depth);
+        const c = cornerPart(units, i, crossDepth(l, at, i));
         if (c.w <= 0.01) return void seq--;
         const fh = f1 - f0;
         add(fh, u.cornerType ? 1 : 0, u.cornerType === "carousel" ? "קרוסלה" : u.cornerType === "pullout" ? "לאמנס" : u.cornerType === "door" ? "דלת" : "פינה סגורה");
-        box(no, c.w, fh, depth);
+        box(no, c.w, fh, d);
         if (c.filler.w > 0.01) {
           if (u.cornerType) addFront(no, "דלת פינה", c.filler.w, fh, 1, u.color || front);
           else out.panels.push({ of: no, name: "פס חזית", w: r1(c.filler.w), h: r1(fh), qty: 1, color: colorName(u.color || front) });
@@ -239,6 +242,7 @@ export function takeoff(l: KitchenLayout, rules: ShopRules = DEFAULT_RULES): Tak
 
   const doUpper = (units: UpperUnit[], row: "upper" | "top", letter: string, wall: string, start: number, at: number) => {
     let seq = start;
+    off = l.walls[at].off || 0;
     for (const [idx, u0] of Array.from(placed(units).entries())) {
       if (u0.kind === "hood") out.appliances.push({ of: "עליון", text: applianceText(u0) });
       if (["gap", "corner", "hood"].includes(u0.kind)) continue;

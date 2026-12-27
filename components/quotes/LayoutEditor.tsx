@@ -567,6 +567,7 @@ export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, vi
           <div className="nqp-wall-h">
             <b>{wallName(layout, i)}</b>
             <label className="nqp-num">אורך הקיר<input className="in num" type="number" inputMode="decimal" value={w.length || ""} onChange={(e) => up((l) => { l.walls[i].length = Number(e.target.value) || 0; })} /></label>
+            <label className="nqp-num" title="כל הארונות בקיר עומדים קדימה, למשל 10 כדי שמקרר עמוק ייכנס">מרחק מהקיר<input className="in num" type="number" inputMode="decimal" placeholder="0" value={w.off || ""} onChange={(e) => up((l) => { l.walls[i].off = Number(e.target.value) || undefined; })} /></label>
             {w.base[0]?.kind !== "corner" && (
               <label className="nqp-num">רווח משמאל לארון<input className="in num" type="number" inputMode="decimal" placeholder="0" value={leftGap(w) || ""} onChange={(e) => up((l) => setLeftGap(l.walls[i], Math.max(0, Number(e.target.value) || 0)))} /></label>
             )}
