@@ -328,21 +328,19 @@ export function clientRenders(p?: { shownRender?: string; shownRenders?: string[
   return p.shownRenders?.length ? p.shownRenders : p.shownRender ? [p.shownRender] : [];
 }
 
-/** A WhatsApp chat with this phone, with the text typed in. */
+/** A WhatsApp chat with this phone, with the text typed in. Not wa.me: its redirect turns ⭐ and other emoji into "�". */
 export function waText(phone: string, text: string) {
   let ph = (phone || "").replace(/\D/g, "");
   if (ph.startsWith("0")) ph = "972" + ph.slice(1);
-  return `https://wa.me/${ph}?text=${encodeURIComponent(text)}`;
+  return `https://api.whatsapp.com/send?${ph ? `phone=${ph}&` : ""}text=${encodeURIComponent(text)}`;
 }
 
 export function waLink(q: Quote, settings: Settings, total: number, origin: string) {
-  let ph = (q.client.phone || "").replace(/\D/g, "");
-  if (ph.startsWith("0")) ph = "972" + ph.slice(1);
   const text =
     `שלום ${q.client.name},\n` +
     `מצורפת הצעת מחיר ${qnum(q)} מנויה מטבחים${q.project ? ` עבור ${q.project}` : ""}.\n` +
     `לצפייה בהצעה ולאישור: ${origin}/q/${q.id}\n\n` +
     (reviewLines(settings).length ? reviewLines(settings).join("\n") + "\n\n" : "") +
     `${settings.owner}, נויה מטבחים`;
-  return `https://wa.me/${ph}?text=${encodeURIComponent(text)}`;
+  return waText(q.client.phone, text);
 }
