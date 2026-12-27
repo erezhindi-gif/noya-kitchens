@@ -552,6 +552,19 @@ export function PlanView({ layout: l }: { layout: KitchenLayout }) {
         })}
         {isl && l.island && (
           <g>
+            {l.island.align && l.island.sideGap && (() => {
+              // the two passages Erez set: to the main run, and to the cabinets on the side
+              const s = l.island.align === "left" ? -1 : 1, x1 = isl.cx + s * (isl.w / 2 + (islandExtras(l) ? SIDE_PANEL : 0)), x2 = x1 + s * l.island.sideGap;
+              const y2 = isl.cz - isl.d / 2, y1 = y2 - l.island.gap;
+              return (
+                <g stroke={DIM} strokeWidth={0.6}>
+                  <line x1={x1} x2={x2} y1={isl.cz} y2={isl.cz} />
+                  <line x1={isl.cx} x2={isl.cx} y1={y1} y2={y2} />
+                  <text x={(x1 + x2) / 2} y={isl.cz - f * 0.4} fontSize={f * 0.85} textAnchor="middle" fill={DIM} stroke="none">{cm(l.island.sideGap)}</text>
+                  <text x={isl.cx + f * 0.4} y={(y1 + y2) / 2 + f * 0.3} fontSize={f * 0.85} fill={DIM} stroke="none">{cm(l.island.gap)}</text>
+                </g>
+              );
+            })()}
             <rect x={isl.cx - isl.w / 2} y={isl.cz - isl.d / 2} width={isl.w} height={isl.d} fill={counter} stroke={LINE} strokeWidth={0.8} />
             {islandExtras(l) && islandSeat(l) > 0 && (
               // where the cabinets end and the seating overhang begins

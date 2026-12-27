@@ -596,12 +596,15 @@ export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, vi
               <label className="nqp-num">עומק<input className="in num" type="number" value={layout.island.d || ""} onChange={(e) => up((l) => { l.island!.d = Number(e.target.value) || 0; })} /></label>
               <label className="nqp-num">מעבר עד הארונות<input className="in num" type="number" value={layout.island.gap || ""} onChange={(e) => up((l) => { l.island!.gap = Number(e.target.value) || 0; })} /></label>
               <label className="nqp-num">מיקום
-                <select className="in" value={layout.island.align || ""} onChange={(e) => up((l) => { const v = e.target.value; if (v === "left" || v === "right") l.island!.align = v; else delete l.island!.align; })}>
+                <select className="in" value={layout.island.align ? layout.island.align + (layout.island.sideGap !== undefined ? "Gap" : "") : ""} onChange={(e) => up((l) => { const v = e.target.value, i = l.island!; if (v) i.align = v.startsWith("left") ? "left" : "right"; else delete i.align; if (v.endsWith("Gap")) i.sideGap = i.sideGap || i.gap; else delete i.sideGap; })}>
                   <option value="">באמצע הקיר</option>
                   <option value="left">צמוד לקיר משמאל</option>
                   <option value="right">צמוד לקיר מימין</option>
+                  <option value="leftGap">מרחק מהארונות משמאל</option>
+                  <option value="rightGap">מרחק מהארונות מימין</option>
                 </select>
               </label>
+              {layout.island.align && layout.island.sideGap !== undefined && <label className="nqp-num">מעבר בצד {layout.island.align === "left" ? "שמאל" : "ימין"}<input className="in num" type="number" value={layout.island.sideGap || ""} onChange={(e) => up((l) => { l.island!.sideGap = Number(e.target.value) || 0; })} /></label>}
               <label className="nqp-num">ישיבה מאחור (ס״מ)<input className="in num" type="number" placeholder="0" value={layout.island.seat || ""} onChange={(e) => up((l) => { const v = Number(e.target.value) || 0; if (v > 0) l.island!.seat = v; else delete l.island!.seat; })} /></label>
               <label className="nqp-num">כיסאות<input className="in num" type="number" placeholder="0" value={layout.island.stools || ""} onChange={(e) => up((l) => { const v = Math.round(Number(e.target.value) || 0); if (v > 0) l.island!.stools = v; else delete l.island!.stools; })} /></label>
               <div className="nqp-num">צבע גב ודופן

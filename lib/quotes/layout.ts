@@ -76,6 +76,8 @@ export type KitchenLayout = {
    *  against the wall standing there. The island's cabinets run the other way: its first unit is at the main wall's right. */
   island?: {
     w: number; d: number; gap: number; base: BaseUnit[]; align?: "left" | "right";
+    /** with align: the free passage between the cabinets on that side (or its bare wall) and the island; missing = flush with the wall */
+    sideGap?: number;
     /** seating at the back: the cabinets are d − seat deep on the fronts' side, the counter (d deep) overhangs only at the back */
     seat?: number;
     /** a Bluran shade for the back cladding and the exposed side panels; missing = the kitchen's front color. The fronts stay the kitchen's */
@@ -328,7 +330,7 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
   const out: KitchenLayout = { walls };
   const isl = r.island as Record<string, unknown> | undefined;
   if (isl && typeof isl === "object" && Number(isl.w) > 0)
-    out.island = { w: num(isl.w, 40, 600, 200), d: num(isl.d, 40, 200, 90), gap: num(isl.gap, 60, 300, 110), base: units(isl.base, BASE_KINDS), ...(isl.align === "left" || isl.align === "right" ? { align: isl.align } : {}),
+    out.island = { w: num(isl.w, 40, 600, 200), d: num(isl.d, 40, 200, 90), gap: num(isl.gap, 60, 300, 110), base: units(isl.base, BASE_KINDS), ...(isl.align === "left" || isl.align === "right" ? { align: isl.align, ...(Number(isl.sideGap) > 0 ? { sideGap: num(isl.sideGap, 1, 600, 120) } : {}) } : {}),
       ...(Number(isl.seat) > 0 ? { seat: num(isl.seat, 1, 150, 30) } : {}),
       ...(typeof isl.backColor === "string" && isl.backColor.trim() ? { backColor: isl.backColor.trim().slice(0, 30) } : {}),
       ...(Number(isl.stools) > 0 ? { stools: Math.round(num(isl.stools, 1, 12, 3)) } : {}) };
@@ -482,7 +484,7 @@ export function describeLayout(l: KitchenLayout) {
   const lines = l.walls.map((w, i) =>
     `${wallName(l, i)} ${w.length} ס״מ${roomItems(w).length ? `\n  בקיר: ${roomItems(w).join(" | ")}` : ""}\n  תחתון: ${w.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}\n  עליון: ${w.upper.map((x) => u(x, UPPER_LABEL)).join(" | ") || "—"}${w.top?.length ? `
   שורה עליונה: ${w.top.map((x) => u(x, UPPER_LABEL)).join(" | ")}` : ""}`);
-  if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
+  if (l.island) lines.push(`אי ${l.island.w}×${l.island.d}, מרחק ${l.island.gap} מהארונות${l.island.align && l.island.sideGap ? `, מרחק ${l.island.sideGap} ${islandSideFace(l) ? "מהארונות" : "מהקיר"} בצד ${l.island.align === "left" ? "שמאל" : "ימין"}` : l.island.align === "left" ? ", צמוד לקיר בקצה השמאלי" : l.island.align === "right" ? ", צמוד לקיר בקצה הימני" : ""}${l.island.seat ? `, ישיבה מאחור ${l.island.seat} (ארונות בעומק ${l.island.d - islandSeat(l)})` : ""}${l.island.backColor ? `, גב ודופן ${colorName(l.island.backColor)}` : ""}${l.island.stools ? `, ${l.island.stools} כיסאות` : ""}: ${l.island.base.map((x) => u(x, BASE_LABEL)).join(" | ") || "—"}`);
   lines.push(`גבהים: ${hasCounter(l) ? `משטח ${h.base}` : "בלי משטח"}${h.plinth !== DEFAULT_HEIGHTS.plinth ? `, סוקל ${h.plinth}` : ""}${h.floorGap ? `, ניתוק מהרצפה ${h.floorGap}` : ""}, עומק ${h.depth}, עליונים מ-${h.upperFrom} בגובה ${h.upper} ועומק ${h.upperDepth}, שורה עליונה בעומק ${h.topDepth}, ארון גבוה ${h.tall}, תקרה ${h.ceiling}`);
   for (const s of sinkCenters(l)) lines.push(`מרכז כיור: ${s.wall}, ${s.from} ס״מ מהקצה השמאלי של הקיר`);
   const apps = [...l.walls.flatMap((w) => [...w.base, ...w.upper]), ...(l.island?.base || [])].map(applianceText).filter(Boolean);
@@ -522,15 +524,22 @@ export const islandExtras = (l: KitchenLayout) => !!(l.island && (l.island.seat 
 /** how deep the seating overhang is (leaving at least 30 cm of cabinet) */
 export const islandSeat = (l: KitchenLayout) => (l.island ? Math.max(0, Math.min(l.island.seat || 0, l.island.d - 30)) : 0);
 /** which ends of the island are exposed: start = its first unit's end (the main wall's right), end = its last unit's end */
-export const islandEnds = (l: KitchenLayout) => ({ start: l.island?.align !== "right", end: l.island?.align !== "left" });
+export const islandEnds = (l: KitchenLayout) => ({ start: l.island?.align !== "right" || !!l.island.sideGap, end: l.island?.align !== "left" || !!l.island.sideGap });
+/** how far the cabinets on the island's align side come out of their wall (0 = no cabinets there) */
+export function islandSideFace(l: KitchenLayout) {
+  const main = mainWallIndex(l), side = l.walls[l.island?.align === "left" ? main - 1 : main + 1];
+  return side?.base.some((u) => u.kind !== "gap") ? heightsOf(l).depth + FRONT_THICK : 0;
+}
 
-/** Island placement in plan: centered on the main wall's run (or flush with its left/right end), `gap` cm in front of the base cabinets. */
+/** Island placement in plan: centered on the main wall's run (or flush with its left/right end, or sideGap cm from the cabinets there), `gap` cm in front of the base cabinets. */
 export function islandBox(l: KitchenLayout) {
   if (!l.island) return null;
   const g = wallGeometry(l)[mainWallIndex(l)];
   const w = l.walls[mainWallIndex(l)];
   const h = heightsOf(l);
-  const along = l.island.align === "left" ? l.island.w / 2 : l.island.align === "right" ? w.length - l.island.w / 2 : w.length / 2;
+  // sideGap is the free passage, so an exposed end panel (it stands outside w) is not taken out of it
+  const off = l.island.sideGap ? islandSideFace(l) + l.island.sideGap + (islandExtras(l) ? SIDE_PANEL : 0) : 0;
+  const along = l.island.align === "left" ? off + l.island.w / 2 : l.island.align === "right" ? w.length - off - l.island.w / 2 : w.length / 2;
   const cx = g.x + g.dx * along + g.nx * (h.depth + FRONT_THICK + l.island.gap + l.island.d / 2);
   const cz = g.z + g.dz * along + g.nz * (h.depth + FRONT_THICK + l.island.gap + l.island.d / 2);
   return { cx, cz, w: l.island.w, d: l.island.d };
