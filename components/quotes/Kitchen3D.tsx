@@ -11,6 +11,8 @@ import {
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
 import { polymerDecor } from "@/lib/quotes/polymer";
+import { tourPath, tourStops, tourWide } from "@/lib/quotes/tour";
+import { downloadBlob } from "./pdf";
 
 type Three = typeof import("three");
 type Mats = Record<"front" | "upper" | "carcass" | "upperCarcass" | "counter" | "plinth" | "steel" | "glass" | "handle" | "wall" | "floor" | "shelf" | "sink" | "grip" | "black" | "zone" | "display" | "inox" | "groove" | "stool", T.Material>;
@@ -891,10 +893,12 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
 }
 
 /** shotRef: takes a 16:9 picture from the angle now on screen. paint: while set, a touch on a front paints it. */
-export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false, noTape = false }: {
+export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false, noTape = false, client = "", film = false }: {
   layout: KitchenLayout; still?: boolean; height?: number; shotRef?: MutableRefObject<(() => string) | null>; paint?: (ref: string) => void;
   /** the fronts off, to see what's inside the cabinets */ inside?: boolean;
   /** without the tape measure (a client who gets no measurements) */ noTape?: boolean;
+  /** the client's name, on the card that closes the tour */ client?: string;
+  /** offer to save the tour as a video (Erez's screen) */ film?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("3d");
@@ -920,6 +924,15 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
   const [hint, setHint] = useState("");
   const hintRef = useRef(setHint);
   const clearTape = useRef<(() => void) | null>(null);
+  // the kitchen tour: the camera walks by itself; "film" is the same walk while it is recorded
+  const [touring, setTouring] = useState<"" | "tour" | "film">("");
+  const [card, setCard] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [video, setVideo] = useState<{ blob: Blob; name: string } | null>(null);
+  const [filmErr, setFilmErr] = useState("");
+  const tour = useRef<{ start: (film: boolean) => void; stop: () => void } | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
 
   useEffect(() => {
     let disposed = false;
@@ -981,7 +994,8 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       fill.target.position.copy(center);
       scene.add(fill, fill.target);
 
-      const cam = new three.PerspectiveCamera(42, W / H, 0.05, 60);
+      const FOV = 42;
+      const cam = new three.PerspectiveCamera(FOV, W / H, 0.05, 60);
       // from the room's open side, above eye level; an L is seen from the left so its side wall faces the camera
       const walls = (JSON.parse(keyRef.current) as KitchenLayout).walls.length;
       const side = walls === 2 ? -0.42 : walls === 1 ? 0.18 : 0;
@@ -1012,6 +1026,9 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       let dirty = true;
       const home = cam.position.clone();
       viewTo.current = (v) => {
+        stopTour();
+        cam.fov = FOV;
+        cam.updateProjectionMatrix();
         const d = size * 1.25 + 1.2 * back;
         const at = center.clone();
         const pos = v === "3d" ? home.clone()
@@ -1059,8 +1076,157 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       };
       swap.current(keyRef.current); // it may have changed while the 3D was loading
 
+      // ---- the tour ----
+      type Run = { path: ReturnType<typeof tourPath>; t: number; last: number; ended: boolean; shown: number; film: Film | null };
+      type Film = { rec: MediaRecorder; ctx: CanvasRenderingContext2D; logo: HTMLImageElement; keep: boolean };
+      let run: Run | null = null;
+      const CARD = 2.6; // seconds of the closing card
+      const fit = (w: number, h: number, pr: number, css: boolean) => {
+        renderer.setPixelRatio(pr);
+        renderer.setSize(w, h, css);
+        cam.aspect = w / h;
+        cam.updateProjectionMatrix();
+      };
+      const endFilm = (keep: boolean) => {
+        if (!run?.film) return;
+        const f = run.film;
+        run.film = null;
+        f.keep = keep;
+        if (f.rec.state !== "inactive") f.rec.stop();
+        renderer.domElement.style.objectFit = "";
+        fit(el.clientWidth || W, H, ratio, true);
+      };
+      const stopTour = () => {
+        if (!run) return;
+        endFilm(false);
+        run = null;
+        controls.enabled = true;
+        setTouring("");
+        setCard(false);
+        dirty = true;
+      };
+      const startTour = (film: boolean) => {
+        stopTour();
+        clearTape.current?.();
+        setMeasuring(false);
+        hl.visible = false;
+        setVideo(null);
+        setFilmErr("");
+        const toCm = (v: T.Vector3): [number, number, number] => [v.x / M, v.y / M, v.z / M];
+        // a video is wide, so it doesn't need the step back a narrow phone does
+        const from = film ? home.clone().sub(center).divideScalar(back).add(center) : home;
+        const path = tourPath(tourStops(JSON.parse(keyRef.current)), tourWide(JSON.parse(keyRef.current), { eye: toCm(from), look: toCm(center) }));
+        let f: Film | null = null;
+        if (film) {
+          try {
+            f = startFilm();
+          } catch {
+            setFilmErr("הדפדפן הזה לא יודע לשמור סרטון. אפשר לנסות בכרום במחשב.");
+            return;
+          }
+        }
+        run = { path, t: 0, last: performance.now(), ended: false, shown: -1, film: f };
+        controls.enabled = false;
+        setView("3d");
+        setProgress(0);
+        setTouring(film ? "film" : "tour");
+      };
+      const startFilm = (): Film => {
+        // MP4 is what WhatsApp and Instagram take; WebM only where the browser has nothing else
+        const type = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01F", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x));
+        if (!type) throw new Error("no video");
+        const c = document.createElement("canvas");
+        c.width = 1280;
+        c.height = 720;
+        const ctx = c.getContext("2d", { alpha: false })!;
+        const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 4_000_000 });
+        const chunks: Blob[] = [];
+        const logo = new Image();
+        logo.src = LOGO;
+        const f: Film = { rec, ctx, logo, keep: false };
+        rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => {
+          if (!f.keep || disposed) return;
+          const mp4 = type.startsWith("video/mp4");
+          const who = clientRef.current.replace(/[\\/:*?"<>|]/g, " ").trim();
+          const v = { blob: new Blob(chunks, { type: mp4 ? "video/mp4" : "video/webm" }), name: `סיור במטבח${who ? " - " + who : ""}.${mp4 ? "mp4" : "webm"}` };
+          setVideo(v);
+          downloadBlob(v.blob, v.name);
+        };
+        renderer.domElement.style.objectFit = "contain";
+        fit(1280, 720, 1.5, false); // drawn bigger and scaled down, for smooth edges
+        rec.start(1000);
+        return f;
+      };
+      const drawFilm = (f: Film, alpha: number) => {
+        const { ctx } = f;
+        ctx.drawImage(renderer.domElement, 0, 0, 1280, 720);
+        if (alpha <= 0) return;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#f8f2ea";
+        ctx.fillRect(0, 0, 1280, 720);
+        const w = 520, h = f.logo.naturalWidth ? (w * f.logo.naturalHeight) / f.logo.naturalWidth : 0;
+        if (h) ctx.drawImage(f.logo, 640 - w / 2, 330 - h / 2, w, h);
+        if (clientRef.current) {
+          ctx.fillStyle = "#4a433c";
+          ctx.font = `500 40px ${getComputedStyle(el).fontFamily}`;
+          ctx.textAlign = "center";
+          ctx.direction = "rtl";
+          ctx.fillText(`עבור ${clientRef.current}`, 640, 330 + h / 2 + 80);
+        }
+        ctx.globalAlpha = 1;
+      };
+      const tourFrame = (now: number) => {
+        if (!run) return;
+        // a frame after the tab was hidden doesn't jump ahead
+        run.t += Math.min(0.1, (now - run.last) / 1000);
+        run.last = now;
+        const secs = run.path.seconds, k = Math.min(1, run.t / secs), after = run.t - secs;
+        const { eye, look } = run.path.at(k);
+        cam.position.set(eye[0] * M, eye[1] * M, eye[2] * M);
+        controls.target.set(look[0] * M, look[1] * M, look[2] * M);
+        // a wider lens inside the kitchen than in the wide view
+        const e = Math.min(1, Math.min(k, 1 - k) / 0.15);
+        cam.fov = FOV + 14 * e * e * (3 - 2 * e);
+        cam.updateProjectionMatrix();
+        cam.lookAt(controls.target);
+        renderer.render(scene, cam);
+        dirty = false;
+        if (run.film) drawFilm(run.film, Math.max(0, Math.min(1, after / 0.7)));
+        const pct = Math.round((run.t / (secs + CARD)) * 100);
+        if (pct !== run.shown) { run.shown = pct; setProgress(Math.min(100, pct)); }
+        if (after > 0 && !run.ended) { run.ended = true; setCard(true); }
+        if (after > CARD) {
+          endFilm(true);
+          stopTour();
+        }
+      };
+      const onHide = () => {
+        const r = run?.film?.rec;
+        if (!r) return;
+        if (document.hidden && r.state === "recording") r.pause();
+        else if (!document.hidden && r.state === "paused") r.resume();
+      };
+      document.addEventListener("visibilitychange", onHide);
+      // a touch takes over: the view stays where the tour got to, and turns from there
+      const onTake = (e: Event) => {
+        if (!run) return;
+        if (run.film) { e.stopImmediatePropagation(); e.preventDefault(); return; } // while filming only the button stops it
+        const paintOrTape = !!paintRef.current;
+        stopTour();
+        if (paintOrTape) e.stopImmediatePropagation();
+      };
+      el.addEventListener("pointerdown", onTake, true);
+      el.addEventListener("wheel", onTake, { capture: true, passive: false });
+      tour.current = { start: startTour, stop: stopTour };
+
       let raf = 0;
-      const loop = () => {
+      const loop = (now: number) => {
+        if (run) {
+          tourFrame(now);
+          raf = requestAnimationFrame(loop);
+          return;
+        }
         controls.update();
         if (dirty) {
           renderer.render(scene, cam);
@@ -1068,7 +1234,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         }
         raf = requestAnimationFrame(loop);
       };
-      loop();
+      raf = requestAnimationFrame(loop);
 
       const ray = new three.Raycaster();
       const ndc = new three.Vector2();
@@ -1229,6 +1395,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       if (shotRef) shotRef.current = () => {
         const w = el.clientWidth;
         const SW = 1920, SH = 1080;
+        stopTour();
         hl.visible = false;
         renderer.setPixelRatio(1);
         renderer.setSize(SW, SH, false);
@@ -1246,7 +1413,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
 
       const ro = new ResizeObserver(() => {
         const w = el.clientWidth;
-        if (!w) return;
+        if (!w || run?.film) return; // a video keeps its own size; endFilm fits the view again
         renderer.setSize(w, H);
         cam.aspect = w / H;
         cam.updateProjectionMatrix();
@@ -1255,6 +1422,12 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       ro.observe(el);
       cleanup = () => {
         cancelAnimationFrame(raf);
+        endFilm(false);
+        run = null;
+        tour.current = null;
+        document.removeEventListener("visibilitychange", onHide);
+        el.removeEventListener("pointerdown", onTake, true);
+        el.removeEventListener("wheel", onTake, true);
         ro.disconnect();
         el.removeEventListener("pointerdown", onDown, true);
         el.removeEventListener("pointerdown", onTapeDown, true);
@@ -1293,6 +1466,19 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
   return (
     <div className="nqp-3d-wrap">
       {/* the views sit above the 3D, next to the other buttons, not on the picture */}
+      <div className="nqp-tour" role="group" aria-label="סיור במטבח">
+        {touring
+          ? <button type="button" className="nq-btn sm" onClick={() => tour.current?.stop()}>{touring === "film" ? "ביטול הסרטון" : "■ עצירה"}</button>
+          : <button type="button" className="nq-btn sm pri" onClick={() => tour.current?.start(false)}>▶ סיור במטבח</button>}
+        {film && !touring && <button type="button" className="nq-btn sm" onClick={() => tour.current?.start(true)}>🎬 שמירה כסרטון</button>}
+        {touring === "film" && <span className="hint">מצלם… {progress}%. להשאיר את המסך הזה פתוח</span>}
+        {video && !touring && <>
+          <button type="button" className="nq-btn sm" onClick={() => downloadBlob(video.blob, video.name)}>⬇ הסרטון מוכן, הורדה שוב</button>
+          {canShare(video) && <button type="button" className="nq-btn sm wa" onClick={() => { navigator.share({ files: [new File([video.blob], video.name, { type: video.blob.type })] }).catch(() => {}); }}>שיתוף הסרטון</button>}
+          {video.name.endsWith(".webm") && <span className="hint">הדפדפן שמר בפורמט WebM, שלא נפתח בוואטסאפ. בכרום מעודכן נשמר MP4.</span>}
+        </>}
+        {filmErr && <span className="hint">{filmErr}</span>}
+      </div>
       <div className="nqp-views" role="group" aria-label="מבטים">
         {VIEWS.map(([v, label]) => (
           <button key={v} type="button" className="nq-chip" aria-pressed={view === v} onClick={() => { setView(v); viewTo.current?.(v); }}>{label}</button>
@@ -1301,10 +1487,21 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         {measuring && <span className="nqp-reading">{reading}</span>}
         {measuring && hint && <span className="nqp-snap">{hint}</span>}
       </div>
-      <div ref={host} className="nqp-3d" style={{ height }} />
+      <div className="nqp-stage">
+        <div ref={host} className="nqp-3d" style={{ height }} />
+        {touring && <div className="nqp-tourbar" style={{ width: `${progress}%` }} />}
+        <div className={card ? "nqp-endcard on" : "nqp-endcard"} aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO} alt="" />
+          {client && <span>עבור {client}</span>}
+        </div>
+      </div>
     </div>
   );
 }
+
+const LOGO = "/images/quote-logo.png";
+const canShare = (v: { blob: Blob; name: string }) => !!navigator.canShare?.({ files: [new File([v.blob], v.name, { type: v.blob.type })] });
 
 type View = "3d" | "front" | "top" | "left" | "right";
 const VIEWS: [View, string][] = [["3d", "תלת-ממד"], ["front", "חזית"], ["top", "מלמעלה"], ["left", "משמאל"], ["right", "מימין"]];

@@ -44,7 +44,7 @@ export default function ClientQuote({ quote: q, settings, doc, layout, renders =
         {layout && (
           <section className="nq-card nqp-client">
             <h2>תכנון המטבח</h2>
-            <ClientPlanView layout={layout} renders={renders} only3d={only3d} note="בקנה מידה, לפי המידות שבהצעה." />
+            <ClientPlanView layout={layout} renders={renders} only3d={only3d} note="בקנה מידה, לפי המידות שבהצעה." client={q.client.name} />
           </section>
         )}
         <div className="nq-approve nq-card">

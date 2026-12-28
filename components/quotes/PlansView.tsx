@@ -297,7 +297,7 @@ export function PlanScreen({ plan: p, data, upd, saveNow, onBack, onQuote, onOpe
         </section>
         <RoomSketch key={p.id} room={p.room} layout={p.layout} onChange={(room, layout) => upd((x) => { x.room = room; if (layout) x.layout = layout; })}
           optionsHref={claudeLink(`תתכנן לי כמה אופציות למטבח במערכת נויה מהחדר ששרטטתי בתכנון ${p.id} (${who}). קודם תשאל אותי מה שצריך. `)} />
-        <LayoutEditor layout={p.layout}
+        <LayoutEditor layout={p.layout} client={p.client.name}
           claudeHref={claudeLink(`תיקון התכנון של ${who} במערכת נויה (תכנון ${p.id}): `)}
           onChange={(l) => upd((x) => { x.layout = l; })}
           shotRef={shotRef}

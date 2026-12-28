@@ -337,8 +337,8 @@ function colorLabel(v: string | undefined, empty: string) {
 }
 
 /** shotRef and viewTools: the picture from the angle on screen, and what is done with it (only under the 3D view) */
-export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, viewTools }: {
-  layout: KitchenLayout; onChange: (l: KitchenLayout) => void; claudeHref: string; shotRef?: MutableRefObject<(() => string) | null>; viewTools?: ReactNode;
+export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, viewTools, client }: {
+  layout: KitchenLayout; onChange: (l: KitchenLayout) => void; claudeHref: string; shotRef?: MutableRefObject<(() => string) | null>; viewTools?: ReactNode; client?: string;
 }) {
   const [tab, setTab] = useState<"3d" | "plan">("3d");
   const [inside, setInside] = useState(false);
@@ -416,7 +416,7 @@ export default function LayoutEditor({ layout, onChange, claudeHref, shotRef, vi
         />
       )}
       {tab === "3d"
-        ? <><Kitchen3D layout={layout} height={584} shotRef={shotRef} paint={brush ? paintOn : undefined} inside={inside} />
+        ? <><Kitchen3D layout={layout} height={584} shotRef={shotRef} paint={brush ? paintOn : undefined} inside={inside} client={client} film />
           <button type="button" className="nq-btn sm" style={{ marginTop: 8 }} aria-pressed={inside} onClick={() => setInside(!inside)}>{inside ? "החזר חזיתות" : "🔍 הצג פנים הארונות"}</button>
           {viewTools}</>
         : <div className={brush ? "nqp-paint" : undefined} onPointerDown={drawingPaint} onPointerOver={drawingPaint}><KitchenPlan layout={layout} /></div>}

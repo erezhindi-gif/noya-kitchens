@@ -8,7 +8,7 @@ const Kitchen3D = dynamic(() => import("./Kitchen3D"), { ssr: false, loading: ()
 
 /** The kitchen as the client sees it, on the plan's page and on the quote's: pictures, the 3D to turn around,
  *  and the measured drawings (unless Erez chose 3D only). */
-export default function ClientPlanView({ layout, renders = [], only3d = false, note, height = 360 }: { layout: KitchenLayout; renders?: string[]; only3d?: boolean; note: string; height?: number }) {
+export default function ClientPlanView({ layout, renders = [], only3d = false, note, height = 360, client }: { layout: KitchenLayout; renders?: string[]; only3d?: boolean; note: string; height?: number; client?: string }) {
   const [view, setView] = useState<"3d" | "plan">("3d");
   const turn = useRef<HTMLDivElement>(null);
   return (
@@ -28,7 +28,7 @@ export default function ClientPlanView({ layout, renders = [], only3d = false, n
           <button type="button" role="tab" aria-selected={view === "plan"} className="nq-chip" aria-pressed={view === "plan"} onClick={() => setView("plan")}>שרטוט עם מידות</button>
         </div>
       )}
-      {view === "3d" || only3d ? <Kitchen3D layout={layout} height={height} noTape={only3d} /> : <KitchenPlan layout={layout} />}
+      {view === "3d" || only3d ? <Kitchen3D layout={layout} height={height} noTape={only3d} client={client} /> : <KitchenPlan layout={layout} />}
     </>
   );
 }

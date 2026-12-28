@@ -43,7 +43,7 @@ export default async function ClientPlanPage({ params }: { params: { id: string 
         </div>
         <section className="nq-card nqp-client">
           <h2>{p.title || "תכנון המטבח"}</h2>
-          <ClientPlanView layout={p.layout} renders={clientRenders(p)} only3d={only3d} note="בקנה מידה." height={440} />
+          <ClientPlanView layout={p.layout} renders={clientRenders(p)} only3d={only3d} note="בקנה מידה." height={440} client={p.client.name} />
         </section>
       </div>
     </div>
