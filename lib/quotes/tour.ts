@@ -10,11 +10,30 @@ export type TourPose = { eye: P3; look: P3 };
 export type TourShot = { seconds: number; at: (sec: number) => TourPose };
 
 const EYE = 160;
-/** the lens: how much is seen up and down, in degrees (a tall phone frame sees more, so it isn't a keyhole) */
-export const tourFov = (aspect: number) => (aspect >= 1.4 ? 60 : Math.min(76, 60 + (1.4 - aspect) * 22));
+/** The lens for a look up or down (radians): how wide it is, how far the picture is shifted (which keeps the cabinets'
+ *  sides upright) and how much the camera really tilts. A tall phone frame sees more, so it isn't a keyhole. */
+export function tourLens(aspect: number, pitch: number) {
+  const steep = clamp((Math.abs(pitch) - 0.2) / 0.3, 0, 1);
+  const fov = (aspect >= 1.4 ? 60 : Math.min(76, 60 + (1.4 - aspect) * 22)) + 8 * steep * steep * (3 - 2 * steep);
+  const shift = clamp(pitch, -0.5, 0.5);
+  return { fov, shift, tilt: pitch - shift };
+}
+/** the lowest angle the lens takes in, looking down by `pitch` (radians, positive = down) */
+const lowest = (pitch: number) => {
+  const { fov, shift, tilt } = tourLens(1.78, -pitch);
+  return -tilt + Math.atan(Math.tan((fov * Math.PI) / 360) + Math.tan(-shift));
+};
+/** how much to look down, standing d from a low run, to see it from the floor up (degrees, negative = down) */
+function floorPitch(d: number) {
+  const want = Math.atan(EYE / d) + 0.035;
+  let q = 0;
+  while (q < 0.85 && lowest(q) < want) q += 0.01;
+  return (-q * 180) / Math.PI;
+}
 const WALK = 58; // cm a second, a slow stroll
 const TURN = 21; // degrees a second
 const BODY = 32; // how close to anything the walker may pass
+const LEAN = 6; // and may stand, with the back to it
 
 const clamp = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
 const rectDist = (r: Rect, p: P2) => Math.hypot(Math.max(r.x0 - p.x, 0, p.x - r.x1), Math.max(r.z0 - p.z, 0, p.z - r.z1));
@@ -30,7 +49,7 @@ const crosses = (r: Rect, a: P2, b: P2) => {
   return t1 - t0 > 1e-6;
 };
 
-type Room = { solid: Rect[]; island: Rect | null; far: number; mid: number; run: number };
+type Room = { /** what the eyes can't pass over: the island counts only from a little inside its edges */ solid: Rect[]; island: Rect | null; far: number; mid: number; run: number };
 
 function roomOf(l: KitchenLayout): Room {
   const h = heightsOf(l), geo = wallGeometry(l), mi = mainWallIndex(l), len = l.walls[mi].length, n = l.walls.length;
@@ -53,7 +72,11 @@ function roomOf(l: KitchenLayout): Room {
     if (g.dz && el > len * 0.5) close = Math.min(close, z); // it closes the open side: the walk starts inside
   }
   const b = islandBox(l), island = b && { x0: b.cx - b.w / 2, x1: b.cx + b.w / 2, z0: b.cz - b.d / 2, z1: b.cz + b.d / 2 };
-  if (island) solid.push(l.island?.stools ? { ...island, z1: island.z1 + 35 } : island);
+  if (island) {
+    // the eyes are well above the island, so with the back to it they may be over its edge: that much further from the fronts
+    const over = Math.min(35, b!.w / 4, b!.d / 3);
+    solid.push({ x0: island.x0 + over, x1: island.x1 - over, z0: island.z0 + over, z1: island.z1 + (l.island?.stools ? 35 : 0) });
+  }
   const deep = Math.max(run, ...geo.map((g, i) => Math.max(g.z, g.z + g.dz * l.walls[i].length)), island ? island.z1 : 0);
   // far enough to take in the whole width, but still a person in the room
   const far = Math.min(close - 45, Math.max(island ? island.z1 + 310 : 0, run + Math.max(300, len * 0.95), Math.min(deep + 150, run + 520)));
@@ -66,15 +89,15 @@ function roomOf(l: KitchenLayout): Room {
 const clear = (r: Room, p: P2) => Math.min(...r.solid.map((s) => rectDist(s, p)));
 
 /** The way on the floor from one point to another: shortest, but keeping off the cabinets. */
-function walkway(r: Room, from: P2, to: P2): P2[] {
-  const direct = !r.solid.some((s) => crosses({ x0: s.x0 - BODY + 2, x1: s.x1 + BODY - 2, z0: s.z0 - BODY + 2, z1: s.z1 + BODY - 2 }, from, to));
+function walkway(r: Room, from: P2, to: P2, body = BODY): P2[] {
+  const direct = !r.solid.some((s) => crosses({ x0: s.x0 - body + 2, x1: s.x1 + body - 2, z0: s.z0 - body + 2, z1: s.z1 + body - 2 }, from, to));
   if (direct) return [from, to];
   const G = 10, x0 = Math.min(...r.solid.map((s) => s.x0)) - 200, z0 = 0;
   const nx = Math.ceil((Math.max(...r.solid.map((s) => s.x1)) + 200 - x0) / G) + 1, nz = Math.ceil((Math.max(r.far, from.z, to.z) + 60 - z0) / G) + 1;
   const pt = (i: number): P2 => ({ x: x0 + (i % nx) * G, z: z0 + Math.floor(i / nx) * G });
   const id = (p: P2) => clamp(Math.round((p.z - z0) / G), 0, nz - 1) * nx + clamp(Math.round((p.x - x0) / G), 0, nx - 1);
   const N = nx * nz, cost = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), price = new Float64Array(N);
-  for (let i = 0; i < N; i++) { const c = clear(r, pt(i)); price[i] = c < 20 ? Infinity : 1 + (c < 60 ? ((60 - c) / 40) ** 2 * 3 : 0); }
+  for (let i = 0; i < N; i++) { const c = clear(r, pt(i)); price[i] = c < 3 ? Infinity : 1 + (c < 60 ? ((60 - c) / 40) ** 2 * 3 : 0) + (c < 20 ? 6 : 0); }
   const s = id(from), e = id(to);
   price[s] = Math.min(price[s], 4); price[e] = Math.min(price[e], 4);
   cost[s] = 0;
@@ -103,7 +126,7 @@ function walkway(r: Room, from: P2, to: P2): P2[] {
 }
 
 type Face = { p: (a: number, d: number) => P2; yaw: number; a0: number; a1: number; tall: (a: number) => boolean; upper: boolean };
-type Stand = P2 & { yaw: number; pitch: number };
+type Stand = P2 & { yaw: number; pitch: number; /** from the fronts */ d: number; /** seen from the floor up */ low: boolean };
 
 /** Where to stand, run after run, so that every front is seen straight on from its first cabinet to its last, choosing
  *  among all the places that allow it the shortest and most natural walk (and rather far enough to see well). */
@@ -115,12 +138,12 @@ function standsFor(r: Room, faces: Face[], from: P2 | null, low = false): Stand[
   for (const f of faces) {
     const cs: C[] = [];
     for (let a = f.a0; a <= f.a1 + 0.1; a += 8) {
-      const ideal = low ? 120 : f.tall(a) ? 215 : 175;
+      const ideal = low ? 130 : f.tall(a) ? 225 : 190;
       for (let d = 60; d <= ideal; d += 12) {
         const p = f.p(a, d);
         // the walker's own spot is free, and nothing stands between the eyes and the fronts
-        if (clear(r, p) < BODY || r.solid.some((s) => crosses(s, p, f.p(a, 4)))) continue;
-        cs.push({ ...p, a, d, from: a - d * 0.8, to: a + d * 0.8, own: 30 + 420 * ((ideal - d) / ideal) ** 2, best: Infinity, prev: null });
+        if (clear(r, p) < LEAN || r.solid.some((s) => crosses(s, p, f.p(a, 4)))) continue;
+        cs.push({ ...p, a, d, from: a - d * 0.8, to: a + d * 0.8, own: 30 + 900 * ((ideal - d) / ideal) ** 2, best: Infinity, prev: null });
       }
     }
     if (!cs.length) continue;
@@ -154,8 +177,11 @@ function standsFor(r: Room, faces: Face[], from: P2 | null, low = false): Stand[
   let c: C | null = ends.length ? ends.reduce((m, x) => (x.best < m.best ? x : m)) : null;
   for (; c; c = c.prev) {
     const k = chains.findIndex((x) => x.ends.includes(c!)), f = chains[k].f;
-    const y = low ? 76 : c.d > 160 ? 122 : f.tall(c.a) ? 118 : c.d > 125 ? 108 : 100;
-    out[k].unshift({ x: c.x, z: c.z, yaw: f.yaw, pitch: (Math.atan2(y - EYE, c.d) * 180) / Math.PI });
+    // tall cabinets around eye level; anything low from the floor up to over the counter
+    const inRun = (a: number) => a < f.a0 || a > f.a1 || f.tall(a);
+    const high = f.tall(c.a) && inRun(c.a - c.d * 0.55) && inRun(c.a + c.d * 0.55);
+    const pitch = high ? (Math.atan2((c.d > 170 ? 118 : 108) - EYE, c.d) * 180) / Math.PI : floorPitch(c.d);
+    out[k].unshift({ x: c.x, z: c.z, yaw: f.yaw, pitch, d: c.d, low: !high });
   }
   return out;
 }
@@ -218,7 +244,7 @@ export function kitchenTour(l: KitchenLayout): TourShot[] {
     faces.push({
       p: (a, d) => ({ x: g.x + g.dx * a + g.nx * (d0 + d), z: g.z + g.dz * a + g.nz * (d0 + d) }), yaw: yawOf(g),
       a0: Math.min(...all.map((u) => u.a)), a1: Math.max(...all.map((u) => u.a + u.w)), upper: ups.length > 0,
-      tall: (a) => unit || us.some((u) => ["fridge", "tall", "tall_oven", "column"].includes(u.kind) && a >= u.a - 30 && a <= u.a + u.w + 30),
+      tall: (a) => unit || us.some((u) => ["fridge", "tall", "tall_oven", "column"].includes(u.kind) && a >= u.a && a <= u.a + u.w),
     });
   });
 
@@ -236,7 +262,7 @@ export function kitchenTour(l: KitchenLayout): TourShot[] {
   for (const stands of standsFor(r, faces, keys[keys.length - 1])) {
     stands.forEach((s, i) => {
       const last = keys[keys.length - 1];
-      const way = walkway(r, last, s);
+      const way = walkway(r, last, s, i ? LEAN : BODY); // along one run: straight
       const long = way.slice(1).reduce((m, p, k) => m + Math.hypot(p.x - way[k].x, p.z - way[k].z), 0);
       if (!way.length || long > 520) { // too long a detour: cut to it instead of walking it
         shots.push(shot(keys));
@@ -253,7 +279,11 @@ export function kitchenTour(l: KitchenLayout): TourShot[] {
         gone += Math.hypot(p.x - q.x, p.z - q.z);
         q = p;
         const k = turn < 1 ? 1 : Math.min(1, gone / turn), e = long < 1 ? 1 : gone / long;
-        keys.push({ ...p, yaw: last.yaw + (s.yaw - last.yaw) * k, pitch: last.pitch + (s.pitch - last.pitch) * e });
+        let pitch = last.pitch + (s.pitch - last.pitch) * e;
+        // already facing the run: wherever the way passes, down to the floor
+        const rad = (s.yaw * Math.PI) / 180, d = s.d - (p.x - s.x) * Math.sin(rad) + (p.z - s.z) * Math.cos(rad);
+        if (s.low && k > 0.85 && d > 40 && d < 210) pitch = Math.min(pitch, floorPitch(d));
+        keys.push({ ...p, yaw: last.yaw + (s.yaw - last.yaw) * k, pitch });
       }
       keys[keys.length - 1] = { ...keys[keys.length - 1], yaw: s.yaw, pitch: s.pitch, wait: i === 0 || i === stands.length - 1 ? 0.9 : 0 };
     });

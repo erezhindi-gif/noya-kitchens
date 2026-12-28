@@ -11,7 +11,7 @@ import {
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
 import { polymerDecor } from "@/lib/quotes/polymer";
-import { kitchenTour, tourFov, type TourPose, type TourShot } from "@/lib/quotes/tour";
+import { kitchenTour, tourLens, type TourPose, type TourShot } from "@/lib/quotes/tour";
 import { downloadBlob } from "./pdf";
 
 type Three = typeof import("three");
@@ -1198,8 +1198,8 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         cam.position.set(eye[0] * M, eye[1] * M, eye[2] * M);
         controls.target.set(look[0] * M, look[1] * M, look[2] * M);
         const flat = Math.hypot(look[0] - eye[0], look[2] - eye[2]), pitch = Math.atan2(look[1] - eye[1], flat);
-        const shift = Math.max(-0.5, Math.min(0.5, pitch)), tilt = pitch - shift;
-        cam.fov = tourFov(cam.aspect);
+        const { fov, shift, tilt } = tourLens(cam.aspect, pitch);
+        cam.fov = fov;
         cam.updateProjectionMatrix();
         cam.projectionMatrix.elements[9] += Math.tan(shift) / Math.tan((cam.fov * Math.PI) / 360);
         cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
