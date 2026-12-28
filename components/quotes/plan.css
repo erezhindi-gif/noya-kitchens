@@ -142,3 +142,4 @@
 .nqp-endcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #f8f2ea; color: #4a433c; font-size: 20px; font-weight: 500; opacity: 0; transition: opacity .7s; pointer-events: none; }
 .nqp-endcard.on { opacity: 1; }
 .nqp-endcard img { width: min(300px, 55%); height: auto; }
+.nqp-3d .nqp-veil { position: absolute; inset: 0; height: 100% !important; object-fit: contain; pointer-events: none; }

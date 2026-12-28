@@ -556,7 +556,7 @@ export const islandSeat = (l: KitchenLayout) => (l.island ? Math.max(0, Math.min
 /** which ends of the island are exposed: start = its first unit's end (the main wall's right), end = its last unit's end */
 export const islandEnds = (l: KitchenLayout) => ({ start: l.island?.align !== "right" || !!l.island.sideGap, end: l.island?.align !== "left" || !!l.island.sideGap });
 /** how far a run stands off its wall, in a plan as saved and in one ready to draw (see standOff) */
-const standsOff = (w: LayoutWall & { stood?: number }) => w.off || w.stood || 0;
+export const standsOff = (w: LayoutWall & { stood?: number }) => w.off || w.stood || 0;
 /** how far the cabinets on the island's align side come out of their wall (0 = no cabinets there) */
 export function islandSideFace(l: KitchenLayout) {
   const main = mainWallIndex(l), side = l.walls[l.island?.align === "left" ? main - 1 : main + 1];

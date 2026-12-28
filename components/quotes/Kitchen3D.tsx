@@ -11,7 +11,7 @@ import {
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
 import { polymerDecor } from "@/lib/quotes/polymer";
-import { tourPath, tourStops, tourWide } from "@/lib/quotes/tour";
+import { kitchenTour, tourFov, type TourPose, type TourShot } from "@/lib/quotes/tour";
 import { downloadBlob } from "./pdf";
 
 type Three = typeof import("three");
@@ -1077,10 +1077,20 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       swap.current(keyRef.current); // it may have changed while the 3D was loading
 
       // ---- the tour ----
-      type Run = { path: ReturnType<typeof tourPath>; t: number; last: number; ended: boolean; shown: number; film: Film | null };
+      type Run = { shots: TourShot[]; starts: number[]; secs: number; shot: number; t: number; last: number; ended: boolean; shown: number; film: Film | null };
       type Film = { rec: MediaRecorder; ctx: CanvasRenderingContext2D; logo: HTMLImageElement; keep: boolean };
       let run: Run | null = null;
       const CARD = 2.6; // seconds of the closing card
+      const MIX = 0.9; // seconds one shot dissolves into the next
+      // the last picture of the shot that ended, fading out over the new one
+      const veil = document.createElement("canvas");
+      veil.className = "nqp-veil";
+      const grab = () => {
+        veil.width = renderer.domElement.width;
+        veil.height = renderer.domElement.height;
+        veil.getContext("2d")!.drawImage(renderer.domElement, 0, 0);
+        el.appendChild(veil);
+      };
       const fit = (w: number, h: number, pr: number, css: boolean) => {
         renderer.setPixelRatio(pr);
         renderer.setSize(w, h, css);
@@ -1100,9 +1110,11 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         if (!run) return;
         endFilm(false);
         run = null;
+        veil.remove();
         controls.enabled = true;
         setTouring("");
         setCard(false);
+        cam.updateProjectionMatrix(); // the plain lens again
         dirty = true;
       };
       const startTour = (film: boolean) => {
@@ -1112,10 +1124,9 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         hl.visible = false;
         setVideo(null);
         setFilmErr("");
-        const toCm = (v: T.Vector3): [number, number, number] => [v.x / M, v.y / M, v.z / M];
-        // a video is wide, so it doesn't need the step back a narrow phone does
-        const from = film ? home.clone().sub(center).divideScalar(back).add(center) : home;
-        const path = tourPath(tourStops(JSON.parse(keyRef.current)), tourWide(JSON.parse(keyRef.current), { eye: toCm(from), look: toCm(center) }));
+        const shots = kitchenTour(JSON.parse(keyRef.current));
+        const starts: number[] = [];
+        const secs = shots.reduce((t, s) => { starts.push(t); return t + s.seconds; }, 0);
         let f: Film | null = null;
         if (film) {
           try {
@@ -1125,7 +1136,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
             return;
           }
         }
-        run = { path, t: 0, last: performance.now(), ended: false, shown: -1, film: f };
+        run = { shots, starts, secs, shot: 0, t: 0, last: performance.now(), ended: false, shown: -1, film: f };
         controls.enabled = false;
         setView("3d");
         setProgress(0);
@@ -1139,7 +1150,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         c.width = 1280;
         c.height = 720;
         const ctx = c.getContext("2d", { alpha: false })!;
-        const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 4_000_000 });
+        const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 3_000_000 });
         const chunks: Blob[] = [];
         const logo = new Image();
         logo.src = LOGO;
@@ -1158,9 +1169,14 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         rec.start(1000);
         return f;
       };
-      const drawFilm = (f: Film, alpha: number) => {
+      const drawFilm = (f: Film, alpha: number, mix: number) => {
         const { ctx } = f;
         ctx.drawImage(renderer.domElement, 0, 0, 1280, 720);
+        if (mix > 0) {
+          ctx.globalAlpha = mix;
+          ctx.drawImage(veil, 0, 0, 1280, 720);
+          ctx.globalAlpha = 1;
+        }
         if (alpha <= 0) return;
         ctx.globalAlpha = alpha;
         ctx.fillStyle = "#f8f2ea";
@@ -1176,29 +1192,45 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         }
         ctx.globalAlpha = 1;
       };
+      // like an architecture photographer's shift lens: looking a little down moves the picture instead of tilting the camera,
+      // so the cabinets' sides stay upright; only a steeper look really tilts
+      const aim = ({ eye, look }: TourPose) => {
+        cam.position.set(eye[0] * M, eye[1] * M, eye[2] * M);
+        controls.target.set(look[0] * M, look[1] * M, look[2] * M);
+        const flat = Math.hypot(look[0] - eye[0], look[2] - eye[2]), pitch = Math.atan2(look[1] - eye[1], flat);
+        const shift = Math.max(-0.5, Math.min(0.5, pitch)), tilt = pitch - shift;
+        cam.fov = tourFov(cam.aspect);
+        cam.updateProjectionMatrix();
+        cam.projectionMatrix.elements[9] += Math.tan(shift) / Math.tan((cam.fov * Math.PI) / 360);
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+        cam.lookAt(look[0] * M, (eye[1] + Math.tan(tilt) * flat) * M, look[2] * M);
+        renderer.render(scene, cam);
+      };
       const tourFrame = (now: number) => {
         if (!run) return;
         // a frame after the tab was hidden doesn't jump ahead
         run.t += Math.min(0.1, (now - run.last) / 1000);
         run.last = now;
-        const secs = run.path.seconds, k = Math.min(1, run.t / secs), after = run.t - secs;
-        const { eye, look } = run.path.at(k);
-        cam.position.set(eye[0] * M, eye[1] * M, eye[2] * M);
-        controls.target.set(look[0] * M, look[1] * M, look[2] * M);
-        // a wider lens inside the kitchen than in the wide view
-        const e = Math.min(1, Math.min(k, 1 - k) / 0.15);
-        cam.fov = FOV + 14 * e * e * (3 - 2 * e);
-        cam.updateProjectionMatrix();
-        cam.lookAt(controls.target);
-        renderer.render(scene, cam);
+        const { shots, starts, secs } = run, after = run.t - secs;
+        const pose = (n: number, sec: number) => aim(shots[n].at(sec));
+        if (run.shot < shots.length - 1 && run.t >= starts[run.shot + 1]) {
+          pose(run.shot, shots[run.shot].seconds);
+          grab();
+          run.shot++;
+        }
+        const sec = run.t - starts[run.shot];
+        pose(run.shot, sec);
         dirty = false;
-        if (run.film) drawFilm(run.film, Math.max(0, Math.min(1, after / 0.7)));
+        const m = run.shot ? Math.max(0, 1 - sec / MIX) : 0, mix = m * m * (3 - 2 * m);
+        veil.style.opacity = String(mix);
+        if (!mix && veil.parentNode) veil.remove();
+        if (run.film) drawFilm(run.film, Math.max(0, Math.min(1, after / 0.7)), mix);
         const pct = Math.round((run.t / (secs + CARD)) * 100);
         if (pct !== run.shown) { run.shown = pct; setProgress(Math.min(100, pct)); }
         if (after > 0 && !run.ended) { run.ended = true; setCard(true); }
         if (after > CARD) {
           endFilm(true);
-          stopTour();
+          viewTo.current?.("3d"); // stops the tour and goes back to the usual view
         }
       };
       const onHide = () => {

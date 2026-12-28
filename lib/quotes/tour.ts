@@ -1,132 +1,278 @@
-// The kitchen tour: where the camera goes and what it looks at, worked out from the layout.
-// It starts from the wide view, passes the tall cabinets, oven, sink and cooktop, turns around the island
-// and comes back. The camera stays on the open side: never inside a cabinet, the island or a wall.
-import { endWallLen, FRONT_THICK, hasCounter, heightsOf, islandBox, mainWallIndex, placed, wallGeometry, type KitchenLayout } from "./layout";
+// The kitchen tour, as a person would see it walking in: eyes at 160 cm all along, starting far away and coming closer,
+// then along every run of cabinets, facing the fronts straight on. The way is searched on the floor plan, so it goes
+// around the island and never through a cabinet or a wall. All in cm: x right, y up, z from the main wall into the room.
+import { endWallLen, FRONT_THICK, hasCounter, heightsOf, islandBox, mainWallIndex, placed, standsOff, wallGeometry, type KitchenLayout } from "./layout";
 
+type P2 = { x: number; z: number };
 type P3 = [number, number, number];
-export type TourStop = { eye: P3; look: P3 };
+type Rect = { x0: number; x1: number; z0: number; z1: number };
+export type TourPose = { eye: P3; look: P3 };
+export type TourShot = { seconds: number; at: (sec: number) => TourPose };
+
+const EYE = 160;
+/** the lens: how much is seen up and down, in degrees (a tall phone frame sees more, so it isn't a keyhole) */
+export const tourFov = (aspect: number) => (aspect >= 1.4 ? 60 : Math.min(76, 60 + (1.4 - aspect) * 22));
+const WALK = 58; // cm a second, a slow stroll
+const TURN = 21; // degrees a second
+const BODY = 32; // how close to anything the walker may pass
 
 const clamp = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
+const rectDist = (r: Rect, p: P2) => Math.hypot(Math.max(r.x0 - p.x, 0, p.x - r.x1), Math.max(r.z0 - p.z, 0, p.z - r.z1));
+const crosses = (r: Rect, a: P2, b: P2) => {
+  // the slab test: does the segment pass through the rectangle?
+  let t0 = 0, t1 = 1;
+  for (const [p, d, lo, hi] of [[a.x, b.x - a.x, r.x0, r.x1], [a.z, b.z - a.z, r.z0, r.z1]]) {
+    if (Math.abs(d) < 1e-6) { if (p <= lo || p >= hi) return false; continue; }
+    const u = (lo - p) / d, v = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(u, v));
+    t1 = Math.min(t1, Math.max(u, v));
+  }
+  return t1 - t0 > 1e-6;
+};
 
-/** How far left and right the camera may go without a side wall standing between it and what it looks at (depth z). */
-function sideLimits(l: KitchenLayout, z: number): [number, number] {
-  const mi = mainWallIndex(l), len = l.walls[mi].length;
-  const leftTo = l.walls.length === 3 ? l.walls[0].length : l.ends?.left ? endWallLen(l, "left") : 0;
-  const rightTo = l.walls.length > 1 ? l.walls[mi + 1].length : l.ends?.right ? endWallLen(l, "right") : 0;
-  return [leftTo > z ? 45 : -Infinity, rightTo > z ? len - 45 : Infinity];
-}
+type Room = { solid: Rect[]; island: Rect | null; far: number; mid: number; run: number };
 
-/** The wide view the tour starts and ends at: the usual 3D view, moved in if a side wall would hide the kitchen. */
-export function tourWide(l: KitchenLayout, view: TourStop): TourStop {
-  let [a, b] = sideLimits(l, heightsOf(l).depth + FRONT_THICK + 60);
-  // a wall closing most of the kitchen's open side isn't drawn from behind, only its end is: stand so the end is beside the kitchen, not in front of it
-  const n = l.walls.length, len = l.walls[mainWallIndex(l)].length;
-  if (n > 1 && l.ends?.right && endWallLen(l, "right") > len / 2) a = Math.max(a, len - endWallLen(l, "right") + 50);
-  if (n === 3 && l.ends?.left && endWallLen(l, "left") > len / 2) b = Math.min(b, endWallLen(l, "left") - 50);
-  return { ...view, eye: [clamp(view.eye[0], a, b), view.eye[1], view.eye[2]] };
-}
-
-/** Stops in cm (x right, y up, z toward the room), without the wide view at both ends. */
-export function tourStops(l: KitchenLayout): TourStop[] {
-  const h = heightsOf(l), geo = wallGeometry(l), mi = mainWallIndex(l), main = l.walls[mi];
-  const run = h.depth + FRONT_THICK, isl = islandBox(l);
-  const has = (i: number) => !!l.walls[i]?.base.some((u) => u.kind !== "gap");
-  // the free width between the side runs (or the side walls)
-  const left = (l.walls.length === 3 && has(0) ? run + 110 : 60), right = main.length - (l.walls.length > 1 && has(mi + 1) ? run + 110 : 60);
-  // with an island everything is seen from its far side, over the stools
-  const zMin = Math.max(run + 60, isl ? isl.cz + isl.d / 2 + (l.island?.stools ? 95 : 65) : 0);
-  const wallUnit = !hasCounter(l);
-
-  // what is worth stopping at, wall by wall from left to right
-  type Spot = { wall: number; a: number; y: number };
-  const spots: Spot[] = [];
+function roomOf(l: KitchenLayout): Room {
+  const h = heightsOf(l), geo = wallGeometry(l), mi = mainWallIndex(l), len = l.walls[mi].length, n = l.walls.length;
+  const run = h.depth + FRONT_THICK, solid: Rect[] = [];
+  const span = (ax: number, az: number, bx: number, bz: number) => solid.push({ x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) });
   l.walls.forEach((w, i) => {
-    const mine: Spot[] = [];
-    for (const u of placed(w.base)) {
-      const y = ["fridge", "tall", "tall_oven", "column"].includes(u.kind) ? 125 : u.kind === "sink" || u.kind === "cooktop" ? h.base : 0;
-      if (y) mine.push({ wall: i, a: u.a + u.w / 2, y });
-    }
-    for (const u of placed(w.upper)) if (u.kind === "open") mine.push({ wall: i, a: u.a + u.w / 2, y: 130 });
-    mine.sort((a, b) => a.a - b.a);
-    // neighbours closer than 130 cm are one stop
-    const joined: (Spot & { n: number })[] = [];
-    for (const s of mine) {
-      const k = joined[joined.length - 1];
-      if (k && s.a - k.a < 130) { k.a = (k.a * k.n + s.a) / (k.n + 1); k.y = (k.y * k.n + s.y) / (k.n + 1); k.n++; }
-      else joined.push({ ...s, n: 1 });
-    }
-    // a wall with cabinets but nothing special gets one look at its middle; a long main wall gets both its ends
-    if (!joined.length && has(i)) joined.push({ wall: i, a: w.length / 2, y: h.base, n: 1 });
-    if (i === mi && joined.length === 1 && w.length > 220) {
-      const at = joined[0].a > w.length / 2 ? w.length * 0.22 : w.length * 0.78;
-      const extra = { wall: i, a: at, y: wallUnit ? 125 : h.base + 15, n: 1 };
-      if (at < joined[0].a) joined.unshift(extra); else joined.push(extra);
-    }
-    spots.push(...joined);
+    const g = geo[i], at = (a: number, d: number): [number, number] => [g.x + g.dx * a + g.nx * d, g.z + g.dz * a + g.nz * d];
+    span(...at(0, -15), ...at(w.length, 0));
+    const d = run + standsOff(w);
+    for (const u of placed(w.base)) if (u.kind !== "gap") span(...at(u.a, 0), ...at(u.a + u.w, d));
+    for (const o of w.obstacles || []) if (o.kind === "column") span(...at(o.a, 0), ...at(o.a + o.w, o.d));
   });
+  // walls standing across the free ends of the run
+  let close = Infinity;
+  for (const side of ["left", "right"] as const) {
+    if (!l.ends?.[side]) continue;
+    const i = side === "left" ? 0 : n - 1, g = geo[i], a = side === "left" ? 0 : l.walls[i].length, el = endWallLen(l, side), out = side === "left" ? -15 : 15;
+    const x = g.x + g.dx * a, z = g.z + g.dz * a;
+    span(x, z, x + g.dx * out + g.nx * el, z + g.dz * out + g.nz * el);
+    if (g.dz && el > len * 0.5) close = Math.min(close, z); // it closes the open side: the walk starts inside
+  }
+  const b = islandBox(l), island = b && { x0: b.cx - b.w / 2, x1: b.cx + b.w / 2, z0: b.cz - b.d / 2, z1: b.cz + b.d / 2 };
+  if (island) solid.push(l.island?.stools ? { ...island, z1: island.z1 + 35 } : island);
+  const deep = Math.max(run, ...geo.map((g, i) => Math.max(g.z, g.z + g.dz * l.walls[i].length)), island ? island.z1 : 0);
+  // far enough to take in the whole width, but still a person in the room
+  const far = Math.min(close - 45, Math.max(island ? island.z1 + 310 : 0, run + Math.max(300, len * 0.95), Math.min(deep + 150, run + 520)));
+  // the middle of the free floor, between the cabinets on both sides
+  const has = (i: number) => l.walls[i]?.base.some((u) => u.kind !== "gap");
+  const mid = ((n === 3 && has(0) ? run : 0) + len - (n > 1 && has(mi + 1) ? run : 0)) / 2;
+  return { solid, island, far, mid, run };
+}
 
-  const stops: TourStop[] = spots.map((s) => {
-    const g = geo[s.wall];
-    const look: P3 = [g.x + g.dx * s.a + g.nx * run * 0.8, s.y, g.z + g.dz * s.a + g.nz * run * 0.8];
-    const far = wallUnit ? 230 : 175;
-    const main = s.wall === mi;
-    // the main wall is seen a little from the side, a side wall from further out in the room
-    const x = main ? look[0] + (look[0] < (left + right) / 2 ? 55 : -55) : look[0] + g.nx * far;
-    const z = main ? run + far : look[2] + 95;
-    return { eye: [clamp(x, left, right), 152, Math.max(zMin, z)], look };
-  });
+const clear = (r: Room, p: P2) => Math.min(...r.solid.map((s) => rectDist(s, p)));
 
-  if (isl) {
-    // around the island on its open side, from the end the walk finished at to the other one
-    const last = stops[stops.length - 1]?.eye[0] ?? right;
-    const dir = last > isl.cx ? 1 : -1, r = isl.w / 2 + 110;
-    const [a, b] = sideLimits(l, isl.cz - isl.d / 2 - 20);
-    for (const deg of [28, 62, 118, 152]) {
-      const t = (deg * Math.PI) / 180;
-      stops.push({
-        eye: [clamp(isl.cx + dir * r * Math.cos(t), a, b), 168, Math.max(zMin, isl.cz + (isl.d / 2 + 150) * Math.sin(t))],
-        look: [isl.cx - dir * 25 * Math.cos(t), 85, isl.cz - 20],
-      });
+/** The way on the floor from one point to another: shortest, but keeping off the cabinets. */
+function walkway(r: Room, from: P2, to: P2): P2[] {
+  const direct = !r.solid.some((s) => crosses({ x0: s.x0 - BODY + 2, x1: s.x1 + BODY - 2, z0: s.z0 - BODY + 2, z1: s.z1 + BODY - 2 }, from, to));
+  if (direct) return [from, to];
+  const G = 10, x0 = Math.min(...r.solid.map((s) => s.x0)) - 200, z0 = 0;
+  const nx = Math.ceil((Math.max(...r.solid.map((s) => s.x1)) + 200 - x0) / G) + 1, nz = Math.ceil((Math.max(r.far, from.z, to.z) + 60 - z0) / G) + 1;
+  const pt = (i: number): P2 => ({ x: x0 + (i % nx) * G, z: z0 + Math.floor(i / nx) * G });
+  const id = (p: P2) => clamp(Math.round((p.z - z0) / G), 0, nz - 1) * nx + clamp(Math.round((p.x - x0) / G), 0, nx - 1);
+  const N = nx * nz, cost = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), price = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const c = clear(r, pt(i)); price[i] = c < 20 ? Infinity : 1 + (c < 60 ? ((60 - c) / 40) ** 2 * 3 : 0); }
+  const s = id(from), e = id(to);
+  price[s] = Math.min(price[s], 4); price[e] = Math.min(price[e], 4);
+  cost[s] = 0;
+  // Dijkstra with a bucket per centimetre-ish step
+  const open: number[][] = [[s]];
+  for (let c = 0; c < open.length && prev[e] < 0; c++) for (const i of open[c] || []) {
+    if (Math.round(cost[i]) !== c) continue;
+    const ix = i % nx, iz = Math.floor(i / nx);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      if ((!a && !b) || ix + a < 0 || ix + a >= nx || iz + b < 0 || iz + b >= nz) continue;
+      const j = i + b * nx + a, d = cost[i] + G * Math.hypot(a, b) * price[j];
+      if (d < cost[j] - 1e-6) { cost[j] = d; prev[j] = i; (open[Math.round(d)] ||= []).push(j); }
     }
   }
-  return stops;
+  if (prev[e] < 0) return [];
+  const way: P2[] = [to];
+  for (let i = prev[e]; i !== s && i >= 0; i = prev[i]) way.push(pt(i));
+  way.push(from);
+  way.reverse();
+  // the grid's staircase, ironed out
+  for (let k = 0; k < 12; k++) for (let i = 1; i < way.length - 1; i++) {
+    const p = { x: (way[i - 1].x + way[i].x * 2 + way[i + 1].x) / 4, z: (way[i - 1].z + way[i].z * 2 + way[i + 1].z) / 4 };
+    if (clear(r, p) >= 22) way[i] = p;
+  }
+  return way;
 }
 
-/** The camera at any moment of the tour (0..1), at an even pace, and how many seconds it takes. In cm. */
-export function tourPath(stops: TourStop[], wide: TourStop) {
-  const pts = [wide, ...stops, wide].map((s) => [...s.eye, ...s.look]);
-  const n = pts.length - 1;
-  const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) + 0.6 * Math.hypot(a[3] - b[3], a[4] - b[4], a[5] - b[5]);
-  // slopes that never overshoot a stop (monotone cubic), so the smooth path stays within the safe area
-  const gap = pts.slice(1).map((p, i) => Math.max(1, dist(pts[i], p)));
-  const slope = pts.map((_, i) => pts[0].map((_, k) => {
-    if (i === 0 || i === n) return 0;
-    const d0 = (pts[i][k] - pts[i - 1][k]) / gap[i - 1], d1 = (pts[i + 1][k] - pts[i][k]) / gap[i];
-    return d0 * d1 <= 0 ? 0 : (2 * d0 * d1) / (d0 + d1);
-  }));
-  const at = (i: number, u: number) => pts[i].map((p0, k) => {
-    const p1 = pts[i + 1][k], g = gap[i], u2 = u * u, u3 = u2 * u;
-    return p0 * (2 * u3 - 3 * u2 + 1) + slope[i][k] * g * (u3 - 2 * u2 + u) + p1 * (3 * u2 - 2 * u3) + slope[i + 1][k] * g * (u3 - u2);
-  });
-  const PER = 60;
-  const samples: number[][] = [], len: number[] = [0];
-  for (let i = 0; i < n; i++) for (let j = 0; j < PER; j++) samples.push(at(i, j / PER));
-  samples.push(pts[n]);
-  for (let i = 1; i < samples.length; i++) len.push(len[i - 1] + dist(samples[i - 1], samples[i]));
-  const total = len[len.length - 1];
-  const seconds = clamp(total / 95, 14, 26);
+type Face = { p: (a: number, d: number) => P2; yaw: number; a0: number; a1: number; tall: (a: number) => boolean; upper: boolean };
+type Stand = P2 & { yaw: number; pitch: number };
+
+/** Where to stand, run after run, so that every front is seen straight on from its first cabinet to its last, choosing
+ *  among all the places that allow it the shortest and most natural walk (and rather far enough to see well). */
+function standsFor(r: Room, faces: Face[], from: P2 | null, low = false): Stand[][] {
+  type C = P2 & { a: number; d: number; from: number; to: number; own: number; best: number; prev: C | null };
+  const blocked = (a: P2, b: P2) => r.solid.some((s) => crosses({ x0: s.x0 - 18, x1: s.x1 + 18, z0: s.z0 - 18, z1: s.z1 + 18 }, a, b));
+  let ends: C[] = [];
+  const chains: { f: Face; ends: C[] }[] = [];
+  for (const f of faces) {
+    const cs: C[] = [];
+    for (let a = f.a0; a <= f.a1 + 0.1; a += 8) {
+      const ideal = low ? 120 : f.tall(a) ? 215 : 175;
+      for (let d = 60; d <= ideal; d += 12) {
+        const p = f.p(a, d);
+        // the walker's own spot is free, and nothing stands between the eyes and the fronts
+        if (clear(r, p) < BODY || r.solid.some((s) => crosses(s, p, f.p(a, 4)))) continue;
+        cs.push({ ...p, a, d, from: a - d * 0.8, to: a + d * 0.8, own: 30 + 420 * ((ideal - d) / ideal) ** 2, best: Infinity, prev: null });
+      }
+    }
+    if (!cs.length) continue;
+    // the bits of the run that can be seen at all
+    const bits: number[] = [];
+    for (let a = f.a0 + 6; a <= f.a1 - 6; a += 6) if (cs.some((c) => c.from <= a && c.to >= a)) bits.push(a);
+    const need = (seen: number) => bits.find((a) => a > seen) ?? Infinity;
+    const rad = (f.yaw * Math.PI) / 180, face = { x: Math.sin(rad), z: -Math.cos(rad) };
+    const step = (a: P2, c: C) => {
+      const dx = c.x - a.x, dz = c.z - a.z, back = -(dx * face.x + dz * face.z);
+      return Math.hypot(dx, dz) + Math.max(0, back) * 1.2 + (blocked(a, c) ? 220 : 0); // nobody likes walking backwards
+    };
+    cs.sort((a, b) => a.to - b.to);
+    const first = need(-Infinity), before: (P2 & { best: number })[] = ends.length ? ends : from ? [{ ...from, best: 0 }] : [];
+    for (const c of cs) {
+      if (c.from <= first) {
+        if (!before.length) c.best = c.own;
+        for (const e of before) { const v = e.best + step(e, c) + c.own; if (v < c.best) { c.best = v; c.prev = ends.length ? (e as C) : null; } }
+      }
+      for (const q of cs) {
+        if (q.to >= c.to) break;
+        if (q.best === Infinity || c.from > need(q.to)) continue;
+        const v = q.best + step(q, c) + c.own;
+        if (v < c.best) { c.best = v; c.prev = q; }
+      }
+    }
+    ends = cs.filter((c) => c.best < Infinity && need(c.to) === Infinity);
+    chains.push({ f, ends: cs });
+  }
+  const out: Stand[][] = chains.map(() => []);
+  let c: C | null = ends.length ? ends.reduce((m, x) => (x.best < m.best ? x : m)) : null;
+  for (; c; c = c.prev) {
+    const k = chains.findIndex((x) => x.ends.includes(c!)), f = chains[k].f;
+    const y = low ? 76 : c.d > 160 ? 122 : f.tall(c.a) ? 118 : c.d > 125 ? 108 : 100;
+    out[k].unshift({ x: c.x, z: c.z, yaw: f.yaw, pitch: (Math.atan2(y - EYE, c.d) * 180) / Math.PI });
+  }
+  return out;
+}
+
+type Key = P2 & { yaw: number; pitch: number; wait?: number };
+
+/** Turns a list of points (with where the eyes point) into a smooth walk at an even pace. */
+function shot(keys: Key[], soft = 0.75): TourShot {
+  const STEP = 1 / 30, at: number[] = [0];
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1], b = keys[i];
+    at.push(at[i - 1] + (a.wait || 0) + Math.hypot(Math.hypot(b.x - a.x, b.z - a.z) / WALK, Math.abs(b.yaw - a.yaw) / TURN, Math.abs(b.pitch - a.pitch) / 16));
+  }
+  const total = at[at.length - 1] + (keys[keys.length - 1].wait || 0), n = Math.max(2, Math.ceil(total / STEP));
+  const raw: number[][] = [];
+  for (let i = 0, k = 0; i <= n; i++) {
+    const t = i * STEP;
+    while (k < keys.length - 2 && at[k + 1] <= t) k++;
+    const a = keys[k], b = keys[Math.min(k + 1, keys.length - 1)], from = at[k] + (a.wait || 0), f = clamp((t - from) / Math.max(1e-6, (at[k + 1] ?? from) - from), 0, 1);
+    raw.push([a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, a.yaw + (b.yaw - a.yaw) * f, a.pitch + (b.pitch - a.pitch) * f]);
+  }
+  // two passes of a moving average: no corner in the walk, no jerk of the head
+  const w = Math.round(soft / STEP);
+  let s = [...Array(2 * w).fill(raw[0]), ...raw, ...Array(2 * w).fill(raw[raw.length - 1])] as number[][];
+  for (let pass = 0; pass < 2; pass++) {
+    const sum = [0, 0, 0, 0], out: number[][] = [];
+    for (let i = 0; i < s.length + w; i++) {
+      const add = s[Math.min(i, s.length - 1)], cut = s[Math.max(0, i - 2 * w - 1)];
+      if (i === 0) for (let k = 0; k < 4; k++) sum[k] = add[k] * (2 * w + 1);
+      else for (let k = 0; k < 4; k++) sum[k] += add[k] - cut[k];
+      if (i >= w) out.push(sum.map((v) => v / (2 * w + 1)));
+    }
+    s = out;
+  }
+  const seconds = (s.length - 1) * STEP;
   return {
     seconds,
-    at(t: number): TourStop {
-      const x = clamp(t, 0, 1);
-      // starts and stops softly, even in between
-      const e = 0.08, s = x < e ? (x * x) / (2 * e) : x > 1 - e ? 1 - e - ((1 - x) * (1 - x)) / (2 * e) : x - e / 2;
-      const want = (s / (1 - e)) * total;
-      let lo = 0, hi = len.length - 1;
-      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] <= want) lo = m; else hi = m; }
-      const f = clamp((want - len[lo]) / Math.max(1e-6, len[hi] - len[lo]), 0, 1);
-      const p = samples[lo].map((v, k) => v + (samples[hi][k] - v) * f);
-      return { eye: [p[0], p[1], p[2]], look: [p[3], p[4], p[5]] };
+    at(sec) {
+      const x = clamp(sec / STEP, 0, s.length - 1), i = Math.min(s.length - 2, Math.floor(x)), f = x - i;
+      const [px, pz, yaw, pitch] = s[i].map((v, k) => v + (s[i + 1][k] - v) * f);
+      const y = (yaw * Math.PI) / 180, p = (pitch * Math.PI) / 180, D = 200;
+      return { eye: [px, EYE, pz], look: [px + Math.sin(y) * Math.cos(p) * D, EYE + Math.sin(p) * D, pz - Math.cos(y) * Math.cos(p) * D] };
     },
   };
+}
+
+/** The shots of the tour, one after the other; between them the picture dissolves. */
+export function kitchenTour(l: KitchenLayout): TourShot[] {
+  const r = roomOf(l), geo = wallGeometry(l), mi = mainWallIndex(l), unit = !hasCounter(l);
+  const yawOf = (g: { nx: number; nz: number }) => (g.nx > 0.5 ? -90 : g.nx < -0.5 ? 90 : 0);
+  const farPitch = (z: number) => (Math.atan2((unit ? 125 : 112) - EYE, z) * 180) / Math.PI;
+
+  // the fronts of every wall, from left to right
+  const faces: Face[] = [];
+  l.walls.forEach((w, i) => {
+    const g = geo[i], d0 = r.run + standsOff(w), us = placed(w.base).filter((u) => !["gap", "corner"].includes(u.kind));
+    const ups = [...placed(w.upper)].filter((u) => u.kind !== "gap");
+    const all = us.length ? us : ups;
+    if (!all.length) return;
+    faces.push({
+      p: (a, d) => ({ x: g.x + g.dx * a + g.nx * (d0 + d), z: g.z + g.dz * a + g.nz * (d0 + d) }), yaw: yawOf(g),
+      a0: Math.min(...all.map((u) => u.a)), a1: Math.max(...all.map((u) => u.a + u.w)), upper: ups.length > 0,
+      tall: (a) => unit || us.some((u) => ["fridge", "tall", "tall_oven", "column"].includes(u.kind) && a >= u.a - 30 && a <= u.a + u.w + 30),
+    });
+  });
+
+  let start: P2 = { x: r.mid, z: r.far };
+  if (clear(r, start) < BODY) start = { x: r.mid, z: Math.min(r.far, r.run + 260) };
+  const open: Key = { ...start, yaw: 0, pitch: farPitch(start.z), wait: 0.6 };
+  const shots: TourShot[] = [];
+  let keys: Key[] = [open];
+  // first closer to the middle, still facing the kitchen, and only then along the fronts
+  const front = Math.max(r.run + 200, r.island ? r.island.z1 + (l.island?.stools ? 95 : 70) : 0);
+  if (start.z - front > 60) {
+    const p = { x: r.mid, z: front };
+    if (clear(r, p) >= BODY && walkway(r, start, p).length === 2) keys.push({ ...p, yaw: 0, pitch: farPitch(front) });
+  }
+  for (const stands of standsFor(r, faces, keys[keys.length - 1])) {
+    stands.forEach((s, i) => {
+      const last = keys[keys.length - 1];
+      const way = walkway(r, last, s);
+      const long = way.slice(1).reduce((m, p, k) => m + Math.hypot(p.x - way[k].x, p.z - way[k].z), 0);
+      if (!way.length || long > 520) { // too long a detour: cut to it instead of walking it
+        shots.push(shot(keys));
+        keys = [{ ...s, wait: 0.5 }];
+        return;
+      }
+      // the head turns to the next wall early on the way, then the walk goes on facing it
+      const turn = Math.min(long, 150);
+      let gone = 0;
+      const dense: P2[] = [];
+      way.slice(1).forEach((p, k) => { const q = way[k], n = Math.max(1, Math.ceil(Math.hypot(p.x - q.x, p.z - q.z) / 12)); for (let j = 1; j <= n; j++) dense.push({ x: q.x + ((p.x - q.x) * j) / n, z: q.z + ((p.z - q.z) * j) / n }); });
+      let q: P2 = last;
+      for (const p of dense) {
+        gone += Math.hypot(p.x - q.x, p.z - q.z);
+        q = p;
+        const k = turn < 1 ? 1 : Math.min(1, gone / turn), e = long < 1 ? 1 : gone / long;
+        keys.push({ ...p, yaw: last.yaw + (s.yaw - last.yaw) * k, pitch: last.pitch + (s.pitch - last.pitch) * e });
+      }
+      keys[keys.length - 1] = { ...keys[keys.length - 1], yaw: s.yaw, pitch: s.pitch, wait: i === 0 || i === stands.length - 1 ? 0.9 : 0 };
+    });
+  }
+  shots.push(shot(keys));
+
+  // the island's own fronts, on the cooking side: from the passage, with the back to the counter
+  if (r.island && l.island?.base.some((u) => u.kind !== "gap") && l.island.gap >= 85) {
+    const isl = r.island, face: Face = {
+      p: (a, d) => ({ x: isl.x1 - a, z: isl.z0 - d }), yaw: 180, a0: 0, a1: isl.x1 - isl.x0, tall: () => false, upper: false,
+    };
+    const s = standsFor(r, [face], null, true)[0] || [];
+    if (s.length === 1) {
+      const w = Math.min(50, (isl.x1 - isl.x0) / 4);
+      shots.push(shot([{ ...s[0], x: s[0].x + w, wait: 0.2 }, { ...s[0], x: s[0].x - w, wait: 0.2 }]));
+    } else if (s.length) shots.push(shot(s.map((k) => ({ ...k, wait: 0.2 }))));
+  }
+  // and the whole kitchen once more, from afar
+  const to = Math.max(start.z - 90, r.island ? r.island.z1 + 110 : r.run + 170);
+  shots.push(shot([{ ...open, wait: 0.2 }, { x: start.x, z: Math.min(start.z, to), yaw: 0, pitch: farPitch(to), wait: 0.6 }]));
+  return shots;
 }
