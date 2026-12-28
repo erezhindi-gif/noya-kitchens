@@ -1194,11 +1194,11 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       };
       // like an architecture photographer's shift lens: looking a little down moves the picture instead of tilting the camera,
       // so the cabinets' sides stay upright; only a steeper look really tilts
-      const aim = ({ eye, look }: TourPose) => {
+      const aim = ({ eye, look, fov: wide }: TourPose) => {
         cam.position.set(eye[0] * M, eye[1] * M, eye[2] * M);
         controls.target.set(look[0] * M, look[1] * M, look[2] * M);
         const flat = Math.hypot(look[0] - eye[0], look[2] - eye[2]), pitch = Math.atan2(look[1] - eye[1], flat);
-        const { fov, shift, tilt } = tourLens(cam.aspect, pitch);
+        const { fov, shift, tilt } = tourLens(cam.aspect, pitch, wide);
         cam.fov = fov;
         cam.updateProjectionMatrix();
         cam.projectionMatrix.elements[9] += Math.tan(shift) / Math.tan((cam.fov * Math.PI) / 360);
