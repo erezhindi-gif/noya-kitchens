@@ -321,18 +321,29 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
         return;
       }
       // the head turns to the next wall early on the way, then the walk goes on facing it
-      const turn = Math.min(long, 150);
-      let gone = 0;
+      let gone = 0, hold = 0;
       const dense: P2[] = [];
       way.slice(1).forEach((p, k) => { const q = way[k], n = Math.max(1, Math.ceil(Math.hypot(p.x - q.x, p.z - q.z) / 12)); for (let j = 1; j <= n; j++) dense.push({ x: q.x + ((p.x - q.x) * j) / n, z: q.z + ((p.z - q.z) * j) / n }); });
+      const rad = (s.yaw * Math.PI) / 180, away = (p: P2) => s.d - (p.x - s.x) * Math.sin(rad) + (p.z - s.z) * Math.cos(rad); // from the fronts
+      if (l.tour && !s.yaw && !shots.length && keys.length === 1) {
+        // walking in from a marked start outside the kitchen: eyes ahead until the cabinets are really in front, not a wall
+        const seen = (p: P2) => {
+          const at = (d: number) => ({ x: p.x + Math.sin(rad) * d, z: p.z - Math.cos(rad) * d }), d = away(p), t = at(d + 10);
+          return r.units.some((u) => rectDist(u, t) < 1) && !r.solid.some((w) => w !== r.solid[r.solid.length - 1] && crosses(w, p, at(d - 4)));
+        };
+        let at: P2 = last, g = 0;
+        for (const p of dense) { g += Math.hypot(p.x - at.x, p.z - at.z); at = p; if (!seen(p)) hold = g; }
+        hold = Math.min(hold, long - 1);
+      }
+      const turn = Math.min(long - hold, 150);
       let q: P2 = last;
       for (const p of dense) {
         gone += Math.hypot(p.x - q.x, p.z - q.z);
         q = p;
-        const k = turn < 1 ? 1 : Math.min(1, gone / turn), e = long < 1 ? 1 : gone / long;
+        const k = turn < 1 ? 1 : clamp((gone - hold) / turn, 0, 1), e = long < 1 ? 1 : gone / long;
         let pitch = last.pitch + (s.pitch - last.pitch) * e, fov = last.fov + (s.fov - last.fov) * e;
         // already facing the run: wherever the way passes, all of its height
-        const rad = (s.yaw * Math.PI) / 180, d = s.d - (p.x - s.x) * Math.sin(rad) + (p.z - s.z) * Math.cos(rad);
+        const d = away(p);
         if (k > 0.85 && d > 40 && d < 215) ({ pitch, fov } = frame(d, Math.max(s.top, top)));
         keys.push({ ...p, yaw: last.yaw + (s.yaw - last.yaw) * k, pitch, fov });
       }
