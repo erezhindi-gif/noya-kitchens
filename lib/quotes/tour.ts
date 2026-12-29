@@ -18,9 +18,9 @@ export function tourLens(aspect: number, pitch: number, fov: number) {
   return { fov: aspect >= 1.4 ? fov : Math.min(84, fov + (1.4 - aspect) * 22), shift, tilt: pitch - shift };
 }
 /** Standing d from the fronts: the look and the lens that take in everything from the floor up to `top` (cm). */
-function frame(d: number, top: number, least = FOV): { pitch: number; fov: number } {
+function frame(d: number, top: number, least = FOV, most = 76): { pitch: number; fov: number } {
   const down = (EYE + 4) / d, up = (top - EYE) / d; // tangents of the lowest and highest angle
-  const fov = clamp((Math.atan((down + up) / 2) * 360) / Math.PI, least, 76), half = Math.tan((fov * Math.PI) / 360);
+  const fov = clamp((Math.atan((down + up) / 2) * 360) / Math.PI, least, most), half = Math.tan((fov * Math.PI) / 360);
   // when even the widest lens can't take it all, the floor comes first
   const want = Math.atan(Math.max(half + (down - up) / 2 > down ? half + (down - up) / 2 : down, down));
   let q = 0;
@@ -31,6 +31,8 @@ function frame(d: number, top: number, least = FOV): { pitch: number; fov: numbe
   }
   return { pitch: (-q * 180) / Math.PI, fov };
 }
+/** The same before tall cabinets: never cut, neither at the floor nor at the highest door, with a little air around. */
+const whole = (d: number, top: number) => frame(d - 8, top, FOV, 82);
 const WALK = 58; // cm a second, a slow stroll
 const TURN = 21; // degrees a second
 const BODY = 32; // how close to anything the walker may pass
@@ -134,7 +136,7 @@ function walkway(r: Room, from: P2, to: P2, body = BODY): P2[] {
   return way;
 }
 
-type Face = { p: (a: number, d: number) => P2; yaw: number; a0: number; a1: number; tall: (a: number) => boolean; /** the top of the wall cabinets there, 0 = none */ up: (a: number) => number };
+type Face = { p: (a: number, d: number) => P2; yaw: number; a0: number; a1: number; tall: (a: number) => boolean; /** how high the picture must reach before the tall cabinets there: over the highest door, 0 = none there */ high: (a: number) => number; /** the top of the wall cabinets there, 0 = none */ up: (a: number) => number };
 type Stand = P2 & { yaw: number; pitch: number; fov: number; /** from the fronts */ d: number; /** how high the picture reaches */ top: number };
 
 /** Where to stand, run after run, so that every front is seen straight on from its first cabinet to its last, choosing
@@ -189,8 +191,9 @@ function standsFor(r: Room, faces: Face[], from: P2 | null, low = false): Stand[
   for (; c; c = c.prev) {
     const k = chains.findIndex((x) => x.ends.includes(c!)), f = chains[k].f;
     // from the floor up: tall cabinets to their top, a low run to well over the counter
-    const top = [-0.3, 0, 0.3].some((k) => { const a = c!.a + c!.d * k; return a >= f.a0 && a <= f.a1 && f.tall(a); }) ? 205 : low ? 110 : Math.max(150, ...[-0.6, -0.3, 0, 0.3, 0.6].map((k) => Math.min(240, f.up(c!.a + c!.d * k) + 5)));
-    out[k].unshift({ x: c.x, z: c.z, yaw: f.yaw, d: c.d, top, ...frame(c.d, top) });
+    const high = Math.max(...[-0.3, 0, 0.3].map((k) => f.high(c!.a + c!.d * k)));
+    const top = high || (low ? 110 : Math.max(150, ...[-0.6, -0.3, 0, 0.3, 0.6].map((k) => Math.min(240, f.up(c!.a + c!.d * k) + 5))));
+    out[k].unshift({ x: c.x, z: c.z, yaw: f.yaw, d: c.d, top, ...(high ? whole(c.d, top) : frame(c.d, top)) });
   }
   return out;
 }
@@ -198,7 +201,7 @@ function standsFor(r: Room, faces: Face[], from: P2 | null, low = false): Stand[
 type Key = P2 & { yaw: number; pitch: number; fov: number; wait?: number };
 
 /** Turns a list of points (with where the eyes point) into a smooth walk at an even pace. */
-function shot(keys: Key[], soft = 0.75): TourShot {
+function shot(keys: Key[], fit?: (k: Key) => { pitch: number; fov: number }, soft = 0.75): TourShot {
   const STEP = 1 / 30, at: number[] = [0];
   for (let i = 1; i < keys.length; i++) {
     const a = keys[i - 1], b = keys[i];
@@ -210,7 +213,9 @@ function shot(keys: Key[], soft = 0.75): TourShot {
     const t = i * STEP;
     while (k < keys.length - 2 && at[k + 1] <= t) k++;
     const a = keys[k], b = keys[Math.min(k + 1, keys.length - 1)], from = at[k] + (a.wait || 0), f = clamp((t - from) / Math.max(1e-6, (at[k + 1] ?? from) - from), 0, 1);
-    raw.push([a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, a.yaw + (b.yaw - a.yaw) * f, a.pitch + (b.pitch - a.pitch) * f, a.fov + (b.fov - a.fov) * f]);
+    const q: Key = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, yaw: a.yaw + (b.yaw - a.yaw) * f, pitch: a.pitch + (b.pitch - a.pitch) * f, fov: a.fov + (b.fov - a.fov) * f };
+    const { pitch, fov } = fit ? fit(q) : q;
+    raw.push([q.x, q.z, q.yaw, pitch, fov]);
   }
   // two passes of a moving average: no corner in the walk, no jerk of the head
   const w = Math.round(soft / STEP);
@@ -287,8 +292,28 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
       a0: Math.min(...all.map((u) => u.a)), a1: Math.max(...all.map((u) => u.a + u.w)),
       up: (a) => Math.max(0, ...ups.filter((u) => a >= u.a && a <= u.a + u.w).map((u) => { const b = upperBox(u, h, "upper"); return b.y0 + b.hh; })),
       tall: (a) => unit || us.some((u) => TALL.includes(u.kind) && a >= u.a && a <= u.a + u.w),
+      high: (a) => {
+        if (!us.some((u) => TALL.includes(u.kind) && a >= u.a && a <= u.a + u.w)) return unit && a >= Math.min(...all.map((u) => u.a)) && a <= Math.max(...all.map((u) => u.a + u.w)) ? 205 : 0;
+        return Math.max(205, h.tall + 4, ...placed(w.top || []).filter((u) => u.kind !== "gap").map((u) => { const b = upperBox(u, h, "top"); return b.y0 + b.hh + 4; }));
+      },
     });
   });
+  // whenever the eyes are on tall cabinets or on wall cabinets, also in passing while the head turns, all of their height is in the picture
+  const views = faces.map((f) => { const o = f.p(0, 0), rad = (f.yaw * Math.PI) / 180; return { f, o, x: Math.sin(rad), z: -Math.cos(rad) }; });
+  const fit = (k: Key) => {
+    let { pitch, fov } = k;
+    for (const { f, o, x, z } of views) {
+      const off = Math.abs(((k.yaw - f.yaw + 540) % 360) - 180), d = (o.x - k.x) * x + (o.z - k.z) * z;
+      if (off > 55 || d < 60 || d > 330) continue;
+      const along = f.p(1, 0), a = (k.x - o.x) * (along.x - o.x) + (k.z - o.z) * (along.z - o.z);
+      const across = [-0.6, -0.3, 0, 0.3, 0.6], high = Math.max(...across.map((q) => f.high(a + d * q))), up = Math.max(...across.map((q) => f.up(a + d * q * 1.5))); // the lens opens before they come in
+      if (!high && !up) continue;
+      const w = clamp((55 - off) / 30, 0, 1), t = high ? whole(d, high) : frame(d, Math.min(245, up + 12), FOV, 80);
+      pitch += (t.pitch - pitch) * w;
+      fov += (t.fov - fov) * w;
+    }
+    return { pitch, fov };
+  };
 
   const start = farStart(r), open: Key = { ...start, yaw: 0, pitch: farPitch(start.z), fov: FOV, wait: 0.6 };
   const shots: TourShot[] = [];
@@ -298,7 +323,7 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
     const s = standable(r, l.tour), f0 = faces[0], f1 = faces[faces.length - 1], first = f0.p(f0.a0, 60), last = f1.p(f1.a1, 60);
     if (Math.hypot(last.x - s.x, last.z - s.z) < Math.hypot(first.x - s.x, first.z - s.z)) {
       faces.reverse();
-      faces.forEach((f, i) => { faces[i] = { ...f, p: (a, d) => f.p(f.a0 + f.a1 - a, d), tall: (a) => f.tall(f.a0 + f.a1 - a), up: (a) => f.up(f.a0 + f.a1 - a) }; });
+      faces.forEach((f, i) => { faces[i] = { ...f, p: (a, d) => f.p(f.a0 + f.a1 - a, d), tall: (a) => f.tall(f.a0 + f.a1 - a), high: (a) => f.high(f.a0 + f.a1 - a), up: (a) => f.up(f.a0 + f.a1 - a) }; });
     }
     const deep = r.island ? r.island.z0 : r.run + 170; // beside the run, not in front of the kitchen
     const yaw = s.z > deep ? 0 : s.x > r.mid ? -90 : 90;
@@ -316,7 +341,7 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
       const way = walkway(r, last, s, i ? LEAN : BODY); // along one run: straight
       const long = way.slice(1).reduce((m, p, k) => m + Math.hypot(p.x - way[k].x, p.z - way[k].z), 0);
       if (!way.length || long > 520) { // too long a detour: cut to it instead of walking it
-        shots.push(shot(keys));
+        shots.push(shot(keys, fit));
         keys = [{ ...s, wait: 0.5 }];
         return;
       }
@@ -365,12 +390,12 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
     go({ ...at, yaw: side < 0 ? -180 : 180, d, top: 110, ...f }, 1, true);
     islandSeen = true;
   });
-  shots.push(shot(keys));
+  shots.push(shot(keys, fit));
 
   // where the walk doesn't pass there, the island's own fronts by themselves: from the passage, with the back to the counter
   if (isl && !islandSeen) {
     const face: Face = {
-      p: (a, d) => ({ x: isl.x1 - a, z: isl.z0 - d }), yaw: 180, a0: 0, a1: isl.x1 - isl.x0, tall: () => false, up: () => 0,
+      p: (a, d) => ({ x: isl.x1 - a, z: isl.z0 - d }), yaw: 180, a0: 0, a1: isl.x1 - isl.x0, tall: () => false, high: () => 0, up: () => 0,
     };
     const s = standsFor(r, [face], null, true)[0] || [];
     if (s.length === 1) {
@@ -385,7 +410,8 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
     // the front corners are the first to fall out, to the sides or below. A wall behind is no matter: from its back it isn't drawn
     const z = Math.max(start.z, front + 235 / (2 * half), ...all.map((q) => q.z1 + Math.max(x - q.x0, q.x1 - x) / (half * aspect)));
     const near = Math.max(z - 110, r.island ? r.island.z1 + 100 : r.run + 170), low = Math.min(farPitch(z), frame(z - front, 215).pitch);
-    shots.push(shot([{ x, z: Math.min(z, near), yaw: 0, pitch: Math.min(farPitch(near), low), fov: FOV, wait: 0.2 }, { x, z, yaw: 0, pitch: low, fov: FOV, wait: 2.2 }]));
+    const first = Math.min(z, near), close = !r.island && first - front > 150 ? whole(first - front, Math.max(215, h.tall + 4)) : { pitch: Math.min(farPitch(near), low), fov: FOV };
+    shots.push(shot([{ x, z: first, yaw: 0, ...close, wait: 0.2 }, { x, z, yaw: 0, pitch: low, fov: FOV, wait: 2.2 }]));
   }
   return shots;
 }
