@@ -14,81 +14,17 @@ import { polymerDecor } from "@/lib/quotes/polymer";
 import TourStart from "./TourStart";
 import { kitchenTour, tourLens, type TourPose, type TourShot } from "@/lib/quotes/tour";
 import { downloadBlob } from "./pdf";
+import { kitchenLight, type LightMark, type Room } from "./kitchenLight";
+import { grainTexture, oakTexture, paneMaterial, stoneTexture } from "./kitchenTextures";
 
 type Three = typeof import("three");
 type Mats = Record<"front" | "upper" | "carcass" | "upperCarcass" | "counter" | "plinth" | "steel" | "glass" | "handle" | "wall" | "floor" | "shelf" | "sink" | "grip" | "black" | "zone" | "display" | "inox" | "groove" | "stool", T.Material>;
 
 const M = 0.01; // cm → m
+const SWATCH = 1.2; // how much of a board (m) the swatch photo of a wood or stone front shows
 
-// Bluran swatches and the drawn materials stay loaded between rebuilds, so painting a door doesn't flash
+// Bluran swatches stay loaded between rebuilds, so painting a door doesn't flash
 const swatches = new Map<string, T.Texture>();
-const drawn = new Map<string, T.CanvasTexture>();
-const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-
-function drawnTexture(three: Three, key: string, paint: (g: CanvasRenderingContext2D, size: number) => void) {
-  const hit = drawn.get(key);
-  if (hit) return hit;
-  const size = 1024;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  paint(canvas.getContext("2d")!, size);
-  const t = new three.CanvasTexture(canvas);
-  t.colorSpace = three.SRGBColorSpace;
-  t.wrapS = t.wrapT = three.RepeatWrapping;
-  t.anisotropy = 8;
-  drawn.set(key, t);
-  return t;
-}
-
-/** Oak planks, 20 cm wide on a 2.4 m square of texture */
-const oakFloor = (g: CanvasRenderingContext2D, size: number) => {
-  const r = seeded(4711), rows = 12, ph = size / rows;
-  for (let y = 0; y < rows; y++) {
-    let x = -r() * size * 0.5;
-    while (x < size) {
-      const len = size * (0.45 + r() * 0.35);
-      const l = 60 + r() * 9, hue = 30 + r() * 5;
-      g.fillStyle = `hsl(${hue} 27% ${l}%)`;
-      g.fillRect(x, y * ph, len, ph);
-      for (let k = 0; k < 26; k++) {
-        const gy = y * ph + r() * ph;
-        g.strokeStyle = `hsla(${hue - 4} 45% 32% / ${0.04 + r() * 0.1})`;
-        g.lineWidth = 0.6 + r() * 1.2;
-        g.beginPath();
-        g.moveTo(x, gy);
-        g.bezierCurveTo(x + len * 0.3, gy + r() * 6 - 3, x + len * 0.7, gy + r() * 6 - 3, x + len, gy + r() * 4 - 2);
-        g.stroke();
-      }
-      g.fillStyle = "rgba(60,40,22,.45)";
-      g.fillRect(x + len - 1, y * ph, 1.5, ph);
-      x += len;
-    }
-    g.fillStyle = "rgba(60,40,22,.45)";
-    g.fillRect(0, y * ph, size, 1.5);
-  }
-};
-
-/** Stone with thin soft veins, on the counter's color */
-const stone = (hex: string, dark: boolean) => (g: CanvasRenderingContext2D, size: number) => {
-  const r = seeded(hex.length * 977 + parseInt(hex.slice(1), 16) % 9973 + 1);
-  g.fillStyle = hex;
-  g.fillRect(0, 0, size, size);
-  for (let v = 0; v < 9; v++) {
-    let x = r() * size, y = r() * size, a = r() * Math.PI * 2;
-    g.strokeStyle = dark ? `rgba(235,230,220,${0.1 + r() * 0.25})` : `rgba(95,90,85,${0.07 + r() * 0.18})`;
-    g.lineWidth = 0.6 + r() * 2;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 40; k++) {
-      a += (r() - 0.5) * 0.7;
-      x += Math.cos(a) * 26;
-      y += Math.sin(a) * 26;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-};
-
 function shade(three: Three, hex: string, k: number) {
   const c = new three.Color(hex);
   return c.multiplyScalar(k);
@@ -105,8 +41,8 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
   const handles = !l.colors?.handles || l.colors.handles === "bar";
   const grip = l.colors?.handles === "integral";
   const hl = handleOf(l);
-  const seamLine = new three.LineBasicMaterial({ color: "#000000", transparent: true, opacity: 0.45 });
-  const seamLight = new three.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55 });
+  const seamLine = new three.LineBasicMaterial({ color: "#000000", transparent: true, opacity: 0.3 });
+  const seamLight = new three.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.16 });
   /** a light line on a dark front, a dark line on a light one */
   const seamFor = (m: T.Material) => {
     const c = (m as T.MeshStandardMaterial).color;
@@ -129,12 +65,13 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     const bl = bluranOf(v);
     let m: T.Material;
     if (bl && bl.tex) {
-      const mat = std("#ffffff", bl.gloss ? 0.18 : 0.6);
+      const mat = std("#ffffff", bl.gloss ? 0.18 : 0.5);
+      mat.userData = { swatch: true, grain: /אלון|אגוז|פורניר|אורן|מייפל|בוק|אבוני|זית טבעי|עץ/.test(bl.name) ? grainTexture(three) : undefined };
       const url = bluranImg(bl);
       const have = swatches.get(url);
       if (have) mat.map = have;
       else loading.push(new Promise((ok) => {
-        new three.TextureLoader().load(url, (t) => { t.colorSpace = three.SRGBColorSpace; swatches.set(url, t); mat.map = t; mat.needsUpdate = true; ok(t); }, undefined, () => { mat.color.set(bl.hex); ok(null); });
+        new three.TextureLoader().load(url, (t) => { t.colorSpace = three.SRGBColorSpace; t.wrapS = t.wrapT = three.MirroredRepeatWrapping; t.anisotropy = 8; swatches.set(url, t); mat.map = t; mat.needsUpdate = true; ok(t); }, undefined, () => { mat.color.set(bl.hex); ok(null); });
       }));
       m = mat;
     } else m = std(colorOf(v, FRONT_COLORS, "#f2f1ec"), bl?.gloss || bl?.group === "זכוכית" ? 0.15 : 0.55);
@@ -148,13 +85,13 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     upperCarcass: std(shade(three, upper, 0.55), 0.8),
     counter: std(counter, 0.35),
     plinth: l.colors?.plinth ? (l.colors.plinth === "front" ? std(front, 0.55) : std(colorOf(l.colors.plinth, FRONT_COLORS, "#4a4642"), 0.6)) : std("#4a4642", 0.9),
-    steel: std("#d4d7da", 0.35, 0.25),
-    glass: std("#0c0c0d", 0.12, 0),
-    handle: std(hl.hex, 0.35, hl.metal),
+    steel: std("#d4d7da", 0.32, 0.8),
+    glass: std("#0c0c0d", 0.07, 0),
+    handle: hl.metal > 0.5 ? std(new three.Color(hl.hex).multiplyScalar(1.45), 0.3, hl.metal) : std(hl.hex, 0.35, hl.metal),
     wall: std("#f4f1eb", 0.92, 0, { side: three.FrontSide }),
-    floor: std("#ffffff", 0.5, 0, { map: drawnTexture(three, "oak", oakFloor) }),
+    floor: std("#ffffff", 0.42, 0),
     shelf: std("#e3ddd2", 0.7),
-    sink: std("#b4babe", 0.3, 0.35),
+    sink: std("#c3c8cb", 0.3, 0.85),
     // the integral handle's groove: black, aluminum, or the cabinet's own color (set per front below)
     grip: l.colors?.grip === "alu" ? std("#b9bcbf", 0.35, 0.7) : std("#2b2724", 0.85),
     groove: std("#000000", 0.9, 0, { transparent: true, opacity: 0.22 }),
@@ -162,32 +99,45 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     black: std("#141414", 0.4, 0.2),
     zone: std("#3a3a3c", 0.25, 0.1),
     display: std("#0b1a22", 0.2, 0.1, { emissive: new three.Color("#16384a"), emissiveIntensity: 0.6 }),
-    inox: std("#c9ccce", 0.28, 0.75),
+    inox: std("#d2d5d7", 0.24, 0.92),
   };
   /** a unit's own material, and one per door/drawer (index as in the drawing: left to right, top to bottom) */
   const unitMats = (u: { color?: string; fronts?: string[] }, base: T.Material) => {
     const own = matOf(u.color, base);
     return (i: number) => matOf(u.fronts?.[i] || undefined, own);
   };
+  // a standing fridge in its usual black: brushed dark steel, which shows the room in it
+  const darkSteel = std("#3f4042", 0.27, 0.85);
   const root = new three.Group();
   const led = std("#fff4d6", 0.4, 0, { emissive: new three.Color("#ffe6ae"), emissiveIntensity: 2.2 });
 
   const box = (parent: T.Object3D, mat: T.Material, w: number, hh: number, d: number, cx: number, cy: number, cz: number) => {
     const m = new three.Mesh(new three.BoxGeometry(Math.max(0.1, w) * M, Math.max(0.1, hh) * M, Math.max(0.1, d) * M), mat);
     m.position.set(cx * M, cy * M, cz * M);
-    m.castShadow = true;
-    m.receiveShadow = true;
+    if (mat.userData.swatch) {
+      // the pattern keeps its true size and runs on from door to door, as fronts cut from one board do
+      const uv = m.geometry.attributes.uv, p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
+      for (let i = 0; i < uv.count; i++) {
+        const x = p.getX(i) + cx * M, y = p.getY(i) + cy * M, z = p.getZ(i) + cz * M;
+        if (Math.abs(n.getX(i)) > 0.5) uv.setXY(i, z / SWATCH, y / SWATCH);
+        else if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, x / SWATCH, z / SWATCH);
+        else uv.setXY(i, x / SWATCH, y / SWATCH);
+      }
+    }
     parent.add(m);
     return m;
   };
 
+  let slab = 0;
+  const strip = (parent: T.Object3D, w: number, hh: number, d: number, cx: number, cy: number, cz: number) => { box(parent, led, w, hh, d, cx, cy, cz).userData = { led: "strip" } satisfies LightMark; };
   /** the counter's stone keeps its scale on a piece of any size */
   const counterMat = (w: number, d: number) => {
     if (!stoneTop) return mats.counter;
-    const tex = drawnTexture(three, "stone" + counter, stone(counter, l.colors?.counter === "black_stone")).clone();
+    const tex = stoneTexture(three, counter, l.colors?.counter === "black_stone").clone();
     tex.repeat.set(w / 240, d / 240);
+    tex.offset.set((slab * 0.37) % 1, (slab++ * 0.61) % 1); // every slab from another place in the stone
     tex.needsUpdate = true;
-    return std("#ffffff", 0.3, 0, { map: tex });
+    return std("#ffffff", 0.2, 0, { map: tex });
   };
   /** marks a mesh as part of a front, so a touch can paint it (see paintFront) */
   const tag = (m: T.Mesh, front: string | undefined, panel: T.Mesh = m) => {
@@ -331,12 +281,10 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     const metal = finish === "black" ? std("#17171a", 0.35, 0.3) : finish === "gold" ? std("#b08d4a", 0.3, 0.8) : mats.inox;
     const col = new three.Mesh(new three.CylinderGeometry(1.5 * M, 1.8 * M, 28 * M, 20), metal);
     col.position.set(cx * M, (y + 14) * M, z * M);
-    col.castShadow = true;
     p.add(col);
     const arc = new three.Mesh(new three.TorusGeometry(9 * M, 1.3 * M, 12, 24, Math.PI), metal);
     arc.rotation.y = Math.PI / 2;
     arc.position.set(cx * M, (y + 28) * M, (z + 9) * M);
-    arc.castShadow = true;
     p.add(arc);
     box(p, metal, 1.2, 4, 1.2, cx + 2.2, y + 22, z);
   };
@@ -422,9 +370,10 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     tag(box(p, mat, w - frame * 2, frame, recess, x + w / 2, y0 + frame / 2, mid), ref);
     tag(box(p, mat, w - frame * 2, frame, recess, x + w / 2, y0 + hh - frame / 2, mid), ref);
     for (let i = 1; i <= shelves; i++) tag(box(p, mat, w - frame * 2, 1.8, recess, x + w / 2, y0 + (hh * i) / (shelves + 1), mid), ref);
-    if (l.lighting?.nicheLed) box(p, led, w - frame * 2 - 2, 0.6, 1.5, x + w / 2, y0 + hh - frame - 0.3, front - 3);
+    if (l.lighting?.nicheLed) strip(p, w - frame * 2 - 2, 0.6, 1.5, x + w / 2, y0 + hh - frame - 0.3, front - 3);
   };
 
+  const bowlMat = (color: string, w: number, d: number) => { const m = std(color, 0.35, 0.1); m.userData.bowl = { w: w * M, d: d * M }; return m; };
   /** One run of base cabinets along local x, backs at z=0, fronts facing +z. */
   const baseRun = (p: T.Object3D, units: BaseUnit[], depth: number, hs: LayoutHeights, at: string, withCounter = true, fall?: { left?: boolean; right?: boolean }) => {
     const f0 = frontsFrom(hs), f1 = hs.base - hs.counter, fh = f1 - f0;
@@ -451,7 +400,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       }
       if (u.kind === "fridge") {
         const built = u.fridgeType === "built";
-        const skin = built ? matOf(u.color, mats.front) : matOf(u.color || FRIDGE_BLACK, mats.inox);
+        const skin = built ? matOf(u.color, mats.front) : u.color && u.color !== FRIDGE_BLACK ? matOf(u.color, mats.inox) : darkSteel;
         // on a run that stands off its wall the fridge comes forward with it, flush with the fronts
         const fz0 = (u as Stood).own !== undefined ? u.d ?? depth : depth;
         const fd = fz0 + FRONT_THICK;
@@ -575,7 +524,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
         if (u.sink?.mount === "top") box(p, std(tone === "#8f969b" ? "#b4babe" : tone, 0.3, tone === "#8f969b" ? 0.35 : 0), sw + 2, 0.5, sd + 2, x + w / 2, hs.base + 0.1, cz);
         else box(p, mats.sink, sw, 0.3, sd, x + w / 2, hs.base + 0.05, cz);
         const bowls = u.sink?.bowls === 2 ? 2 : 1, bw = (sw - 3 - (bowls - 1) * 3) / bowls;
-        for (let k = 0; k < bowls; k++) box(p, std(tone, 0.3, tone === "#8f969b" ? 0.4 : 0.05), bw, 0.3, sd - 3, x + w / 2 - sw / 2 + 1.5 + bw / 2 + k * (bw + 3), hs.base + 0.2, cz);
+        for (let k = 0; k < bowls; k++) box(p, bowlMat(tone === "#8f969b" ? "#c2c7ca" : tone, bw, sd - 3), bw, 0.3, sd - 3, x + w / 2 - sw / 2 + 1.5 + bw / 2 + k * (bw + 3), hs.base + 0.2, cz);
         faucet(p, x + w / 2, hs.base, 8, u.sink?.faucet);
       }
       if (u.kind === "cooktop") cooktop(p, x + w / 2, hs.base, depth / 2 + 1, Math.min(u.hobW || 60, w - 2), u.hob === "gas");
@@ -660,7 +609,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       outline.holes.push(hole);
     }
     const wall = new three.Mesh(new three.ShapeGeometry(outline), mats.wall);
-    wall.receiveShadow = true;
+    wall.userData = WALL;
     grp.add(wall);
     for (const o of w.openings || []) {
       const b = openingBox(o), hh = Math.min(h.ceiling - b.y, b.h), cx = o.a + o.w / 2, cy = b.y + hh / 2;
@@ -671,7 +620,8 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       if (o.kind === "window") {
         box(grp, mats.shelf, o.w + 6, 3, 8, cx, b.y - 1.5, 1.5);
         box(grp, mats.shelf, 3, hh, 2, cx, cy, -4);
-        const pane = new three.Mesh(new three.PlaneGeometry(o.w * M, hh * M), std("#dfeef7", 0.08, 0, { transparent: true, opacity: 0.55 }));
+        const pane = new three.Mesh(new three.PlaneGeometry(o.w * M, hh * M), paneMaterial(three));
+        pane.userData = { pane: { w: o.w * M, h: hh * M } } satisfies LightMark;
         pane.position.set(cx * M, cy * M, -4 * M);
         grp.add(pane);
       } else {
@@ -689,7 +639,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       const face = new three.Mesh(new three.PlaneGeometry(T * M, h.ceiling * M), mats.wall);
       face.position.set(x * M, (h.ceiling / 2) * M, z * M);
       face.rotation.y = rotY;
-      face.receiveShadow = true;
+      face.userData = WALL;
       grp.add(face);
     };
     // a wall standing across the kitchen's free end, if there is one, with its end face
@@ -697,7 +647,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       const side = new three.Mesh(new three.PlaneGeometry(len * M, h.ceiling * M), mats.wall);
       side.position.set(x * M, (h.ceiling / 2) * M, (len / 2) * M);
       side.rotation.y = (facing * Math.PI) / 2;
-      side.receiveShadow = true;
+      side.userData = WALL;
       grp.add(side);
       cap(x - (facing * T) / 2, len, 0);
     };
@@ -718,7 +668,6 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
         const m = new three.Mesh(new three.CylinderGeometry(r1 * M, r0 * M, hh * M, 28), mat);
         m.position.set(x * M, yy * M, z * M);
         if (flat) m.rotation.x = Math.PI / 2;
-        m.castShadow = true;
         grp.add(m);
       };
       if (q.kind === "coffee") {
@@ -740,7 +689,6 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
         const head = new three.Mesh(new three.CapsuleGeometry(6.6 * M, 20 * M, 8, 20), cream);
         head.rotation.x = Math.PI / 2;
         head.position.set(q.a * M, (y + 29) * M, cz * M);
-        head.castShadow = true;
         grp.add(head);
         cyl(steel, 7, 10.5, 14, q.a, y + 11, cz + 7);
         cyl(steel, 1.4, 1.4, 7, q.a, y + 20.5, cz + 7);
@@ -752,7 +700,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
     if (l.lighting?.underCabinet) for (const u of placed(w.upper)) {
       if (["gap", "corner", "hood", "shelf"].includes(u.kind)) continue;
       const b = upperBox(u, h, "upper");
-      box(grp, led, u.w - 2, 0.6, 1.5, u.a + u.w / 2, b.y0 - 0.3, b.d - 6);
+      strip(grp, u.w - 2, 0.6, 1.5, u.a + u.w / 2, b.y0 - 0.3, b.d - 6);
     }
     for (const b of corniceBoxes(l, w)) box(grp, mats.front, b.w, b.h, b.d + FRONT_THICK + (l.cornice?.over ?? 2), b.a + b.w / 2, b.y + b.h / 2, (b.d + FRONT_THICK + (l.cornice?.over ?? 2)) / 2);
     root.add(grp);
@@ -802,7 +750,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
         if (l.island.stoolStyle === "wood") {
           // country style: the bentwood cross-back stool — an arched back with an X, a woven straw seat, round splayed legs
           const wood = std("#7d5a3c", 0.7), straw = std("#d2b27c", 0.95), strawDark = std("#b08c56", 0.95);
-          const add = (geo: T.BufferGeometry, mat: T.Material) => { const m = new three.Mesh(geo, mat); m.castShadow = true; grp.add(m); return m; };
+          const add = (geo: T.BufferGeometry, mat: T.Material) => { const m = new three.Mesh(geo, mat); grp.add(m); return m; };
           const v = (x: number, y: number, z: number) => new three.Vector3((sx + x) * M, y * M, (sz + z) * M);
           const tube = (pts: T.Vector3[], r: number) => add(new three.TubeGeometry(new three.CatmullRomCurve3(pts), Math.max(8, pts.length * 8), r * M, 10), wood);
           const rod = (a: T.Vector3, b: T.Vector3, r0: number, r1 = r0) => {
@@ -852,18 +800,20 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
 
   // an oak floor under everything, and a ceiling (seen only from below, so it never hides the view from above)
   const bb = new three.Box3().setFromObject(root);
-  const fw = bb.max.x - bb.min.x + 3, fd = bb.max.z - bb.min.z + 4;
+  const fw = bb.max.x - bb.min.x + 3.2, fd = bb.max.z - bb.min.z + 4.2;
   const fx = (bb.min.x + bb.max.x) / 2, fz = (bb.min.z + bb.max.z) / 2 + 1;
-  const floorTex = drawnTexture(three, "oak", oakFloor).clone();
-  floorTex.repeat.set(fw / 2.4, fd / 2.4);
+  const floorTex = oakTexture(three).clone();
+  floorTex.repeat.set(fw, fd); // in meters: the boards are laid by the floor's shader
   floorTex.needsUpdate = true;
   (mats.floor as T.MeshStandardMaterial).map = floorTex;
+  mats.floor.userData.planks = true;
   const floor = new three.Mesh(new three.PlaneGeometry(fw, fd), mats.floor);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(fx, 0, fz);
-  floor.receiveShadow = true;
+  floor.userData = { room: "flat" } satisfies LightMark;
   root.add(floor);
-  const ceiling = new three.Mesh(new three.PlaneGeometry(fw, fd), std("#ffffff", 0.9, 0, { emissive: new three.Color("#ffffff"), emissiveIntensity: 0.45 }));
+  const ceiling = new three.Mesh(new three.PlaneGeometry(fw, fd), std("#ffffff", 0.95, 0, { emissive: new three.Color("#ffffff"), emissiveIntensity: 0.32 }));
+  ceiling.userData = { room: "flat" } satisfies LightMark;
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(fx, h.ceiling * M, fz);
   root.add(ceiling);
@@ -875,6 +825,7 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       const disc = new three.Mesh(new three.CircleGeometry(4 * M, 20), led);
       disc.rotation.x = Math.PI / 2;
       disc.position.set(bb.min.x + 0.5 + ((i % cols) + 0.5) * ((bb.max.x - bb.min.x - 1) / cols), h.ceiling * M - 0.003, bb.min.z + 0.7 + (Math.floor(i / cols) + 0.5) * ((Math.max(1.5, bb.max.z - bb.min.z) - 0.9) / rows));
+      disc.userData = { led: "spot" } satisfies LightMark;
       root.add(disc);
     }
   }
@@ -887,11 +838,36 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
       root.add(wire);
       const lamp = new three.Mesh(new three.SphereGeometry(11 * M, 20, 14), led);
       lamp.position.set(px * M, 155 * M, isl.cz * M);
+      lamp.userData = { led: "pendant" } satisfies LightMark;
       root.add(lamp);
     }
   }
-  return { root, box: bb, ready: Promise.all(loading) };
+  // the room the reflections are laid on: up to the walls there are, and the floor's edge where the room goes on
+  const reach = { x0: fx - fw / 2 + 0.1, x1: fx + fw / 2 - 0.1 }, inward: T.Vector3[] = [];
+  geo.forEach((g, i) => {
+    if (l.walls[i].length < 200) return;
+    inward.push(new three.Vector3(g.nx, 0, g.nz));
+    if (g.nx > 0.5) reach.x0 = Math.max(reach.x0, g.x * M);
+    if (g.nx < -0.5) reach.x1 = Math.min(reach.x1, g.x * M);
+  });
+  const room: Room = { min: new three.Vector3(reach.x0, 0, geo[mainWallIndex(l)].z * M), max: new three.Vector3(reach.x1, h.ceiling * M, fz + fd / 2 - 0.1), walls: inward };
+  // the rest of the room, only while the tour walks in it: plain walls where the drawing has none, so it doesn't end in nothing
+  const beyond = new three.Group();
+  const rw = room.max.x - room.min.x + 0.18, rd = room.max.z - room.min.z + 0.18, back = 0.09; // behind the window glass and the doors of the walls there are
+  const side = (nx: number) => (inward.some((n) => n.x * nx > 0.5) ? back : 0);
+  for (const [x, z, w, turn] of [[(room.min.x + room.max.x) / 2, room.min.z - back, rw, 0], [(room.min.x + room.max.x) / 2, room.max.z, rw, Math.PI], [room.min.x - side(1), (room.min.z + room.max.z) / 2, rd, Math.PI / 2], [room.max.x + side(-1), (room.min.z + room.max.z) / 2, rd, -Math.PI / 2]]) {
+    const m = new three.Mesh(new three.PlaneGeometry(w, h.ceiling * M), mats.wall);
+    m.position.set(x, (h.ceiling * M) / 2, z);
+    m.rotation.y = turn;
+    m.userData = { room: "flat" } satisfies LightMark; // it shades nothing
+    m.raycast = () => {}; // and the tape measure and the brush pass through it
+    beyond.add(m);
+  }
+  beyond.visible = false;
+  root.add(beyond);
+  return { root, beyond, box: bb, room, ready: Promise.all(loading) };
 }
+const WALL: LightMark = { room: "wall" };
 
 /** shotRef: takes a 16:9 picture from the angle now on screen. paint: while set, a touch on a front paints it. */
 export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false, noTape = false, client = "", film = false, onTourStart }: {
@@ -947,7 +923,6 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
     (async () => {
       const three = await import("three");
       const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js");
-      const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
       if (disposed || !host.current) return;
       const el = host.current;
       let renderer: T.WebGLRenderer;
@@ -961,46 +936,21 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       const ratio = still ? 2 : Math.min(1.5, window.devicePixelRatio || 1);
       renderer.setPixelRatio(ratio);
       renderer.setSize(W, H);
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = three.PCFShadowMap;
-      renderer.shadowMap.autoUpdate = false; // the sun stands still: shadows are drawn again only when the kitchen changes
       renderer.toneMapping = three.NeutralToneMapping; // keeps the Bluran colors true
       renderer.toneMappingExposure = 1;
       el.appendChild(renderer.domElement);
 
       const scene = new three.Scene();
       scene.background = new three.Color("#f4f1ec");
-      const pmrem = new three.PMREMGenerator(renderer);
-      const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environment = envMap;
-      scene.environmentIntensity = 0.95;
+      const light = kitchenLight(three, renderer, scene);
       let builtKey = keyRef.current + insideRef.current;
       let kitchen = buildKitchen(three, JSON.parse(keyRef.current), insideRef.current);
-      scene.add(kitchen.root);
       const { box } = kitchen;
 
       // a wall unit stands up to the ceiling: the view takes in all of it
       const wallUnit = !hasCounter(JSON.parse(keyRef.current));
       const center = new three.Vector3((box.min.x + box.max.x) / 2, wallUnit ? box.max.y / 2 : 1.0, (box.min.z + box.max.z) / 2);
       const size = Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 2.5);
-      scene.add(new three.HemisphereLight(0xffffff, 0xdcd3c4, 0.95));
-      const sun = new three.DirectionalLight(0xfff4e6, 1.25);
-      sun.position.set(center.x - size * 0.7, 4.2, center.z + size * 1.3); // from the room's open side, on every wall of an L
-      sun.target.position.copy(center);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
-      sun.shadow.radius = 4;
-      const sc = sun.shadow.camera;
-      sc.left = -size; sc.right = size; sc.top = size; sc.bottom = -size; sc.near = 0.5; sc.far = 20;
-      sun.shadow.bias = -0.0004;
-      sun.shadow.normalBias = 0.01;
-      scene.add(sun, sun.target);
-      renderer.shadowMap.needsUpdate = true;
-      const fill = new three.DirectionalLight(0xffffff, 0.45); // the other way, so no wall stays grey
-      fill.position.set(center.x + size, 2.5, center.z + size);
-      fill.target.position.copy(center);
-      scene.add(fill, fill.target);
-
       const FOV = 42;
       const cam = new three.PerspectiveCamera(FOV, W / H, 0.05, 60);
       // from the room's open side, above eye level; an L is seen from the left so its side wall faces the camera
@@ -1013,13 +963,15 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       cam.lookAt(center);
 
       if (still) {
-        await kitchen.ready; // the Bluran swatches must be on the doors before the picture is taken
+        await Promise.all([kitchen.ready, light.light(kitchen.root, kitchen.room, true)]); // the Bluran swatches must be on the doors before the picture is taken
         if (disposed) return;
+        scene.add(kitchen.root);
+        light.reflect(kitchen.root, kitchen.room);
         renderer.render(scene, cam);
         setImg(renderer.domElement.toDataURL("image/jpeg", 0.9));
         renderer.domElement.remove();
+        light.dispose();
         renderer.dispose();
-        pmrem.dispose();
         return;
       }
 
@@ -1060,27 +1012,36 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       const invalidate = () => { dirty = true; };
       controls.addEventListener("change", invalidate);
 
-      const reshade = () => { renderer.shadowMap.needsUpdate = true; invalidate(); };
-      kitchen.ready.then(reshade);
-
       const dispose3D = (root: T.Object3D) => root.traverse((o) => {
-        const m = o as T.Mesh;
-        if (!m.isMesh) return;
+        const m = o as T.Mesh; // the outlines are lines, not meshes, and hold memory too
+        if (!m.geometry) return;
         m.geometry.dispose();
         (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
       });
+      let asked: boolean | null = null;
+      // A kitchen shows only when its light is ready; until then the one before it stays, so nothing flickers.
+      // Painting a door moves nothing, so its light is ready at once.
+      const show = async (next: typeof kitchen) => {
+        const lit = await light.light(next.root, next.room);
+        if (disposed || !lit) return next !== kitchen && dispose3D(next.root);
+        const old = kitchen;
+        scene.remove(old.root);
+        kitchen = next;
+        scene.add(kitchen.root);
+        hl.visible = false;
+        const mirror = () => { if (disposed || kitchen !== next) return; light.reflect(kitchen.root, kitchen.room); invalidate(); };
+        mirror();
+        if (old !== next) dispose3D(old.root); // only now: the new one uses the same shaders, and they needn't be made again
+        if (asked !== null) { const film = asked; asked = null; startTour(film); }
+        next.ready.then((n) => { if (n.length) mirror(); }); // once more with the swatches on
+      };
       // the layout changed (a door painted, a width typed): only the kitchen is rebuilt, the view stays where it is
       swap.current = (k) => {
         if (k + insideRef.current === builtKey) return;
         builtKey = k + insideRef.current;
-        scene.remove(kitchen.root);
-        dispose3D(kitchen.root);
-        kitchen = buildKitchen(three, JSON.parse(k), insideRef.current);
-        scene.add(kitchen.root);
-        hl.visible = false;
-        kitchen.ready.then(reshade);
-        reshade();
+        show(buildKitchen(three, JSON.parse(k), insideRef.current));
       };
+      show(kitchen).catch(() => setFailed(true));
       swap.current(keyRef.current); // it may have changed while the 3D was loading
 
       // ---- the tour ----
@@ -1117,6 +1078,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         if (!run) return;
         endFilm(false);
         run = null;
+        kitchen.beyond.visible = false;
         veil.remove();
         controls.enabled = true;
         setTouring("");
@@ -1125,6 +1087,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         dirty = true;
       };
       const startTour = (film: boolean) => {
+        if (!kitchen.root.parent) { asked = film; return; } // the light is still being worked out: the tour starts right after
         stopTour();
         clearTape.current?.();
         setMeasuring(false);
@@ -1202,6 +1165,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       // like an architecture photographer's shift lens: looking a little down moves the picture instead of tilting the camera,
       // so the cabinets' sides stay upright; only a steeper look really tilts
       const aim = ({ eye, look, fov: wide }: TourPose) => {
+        kitchen.beyond.visible = true;
         cam.position.set(eye[0] * M, eye[1] * M, eye[2] * M);
         controls.target.set(look[0] * M, look[1] * M, look[2] * M);
         const flat = Math.hypot(look[0] - eye[0], look[2] - eye[2]), pitch = Math.atan2(look[1] - eye[1], flat);
@@ -1478,8 +1442,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         if (shotRef) shotRef.current = null;
         controls.dispose();
         dispose3D(kitchen.root);
-        pmrem.dispose();
-        envMap.dispose();
+        light.dispose();
         renderer.forceContextLoss(); // gives the graphics card's memory back at once
         renderer.dispose();
         renderer.domElement.remove();

@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     await page.emulateMediaType("print");
     await page.goto(`${req.nextUrl.origin}/p/${params.id}/print${pass}`, { waitUntil: "networkidle0", timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForSelector(".nqp-3d[data-ready]", { timeout: 12000 }).catch(() => console.error("3d picture not ready"));
+    await page.waitForSelector(".nqp-3d[data-ready]", { timeout: 20000 }).catch(() => console.error("3d picture not ready"));
 
     const print = (withNumbers: boolean) =>
       page.pdf({
