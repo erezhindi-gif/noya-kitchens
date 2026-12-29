@@ -1131,7 +1131,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         hl.visible = false;
         setVideo(null);
         setFilmErr("");
-        const shots = kitchenTour({ ...JSON.parse(keyRef.current), tour: tourFromRef.current });
+        const shots = kitchenTour({ ...JSON.parse(keyRef.current), tour: tourFromRef.current }, film ? 1.78 : cam.aspect);
         const starts: number[] = [];
         const secs = shots.reduce((t, s) => { starts.push(t); return t + s.seconds; }, 0);
         let f: Film | null = null;
