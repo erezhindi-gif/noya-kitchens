@@ -807,6 +807,7 @@ const handler = createMcpHandler(
         if (plan_id && !p) return text(`לא נמצא תכנון ${plan_id}. אפשר לראות את התכנונים עם list_plans.`);
         const now = new Date().toISOString();
         if (p) {
+          if (p.layout?.tour && !layout.tour) layout.tour = p.layout.tour; // where the tour starts is Erez's own mark
           p = { ...p, layout, ...(title ? { title } : {}), ...(client_name ? { client: { ...p.client, name: client_name, ...(client_phone ? { phone: client_phone } : {}) } } : {}) };
         } else {
           p = { id: uid(12), createdAt: now, title: title || "מטבח", layout, client: { name: client_name, phone: client_phone }, clientView: "3d" };

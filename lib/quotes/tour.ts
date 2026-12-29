@@ -237,6 +237,38 @@ function shot(keys: Key[], soft = 0.75): TourShot {
   };
 }
 
+/** The nearest place to p where a person can stand. */
+function standable(r: Room, p: P2): P2 {
+  const ok = (q: P2) => q.z > 0 && clear(r, q) >= BODY && !(r.island && rectDist(r.island, q) < 12);
+  for (let d = 0; d <= 300; d += 6) for (let k = 0; k < (d ? 24 : 1); k++) {
+    const q = { x: p.x + d * Math.cos((k * Math.PI) / 12), z: p.z + d * Math.sin((k * Math.PI) / 12) };
+    if (ok(q)) return { x: Math.round(q.x), z: Math.round(q.z) };
+  }
+  return p;
+}
+
+/** The floor plan for marking where the tour starts: what stands on it, how far it goes, and where a touch lands. */
+export function tourFloor(l: KitchenLayout) {
+  const r = roomOf(l), geo = wallGeometry(l), rects: (Rect & { kind: string; label?: string })[] = [];
+  const add = (i: number, a: number, w: number, d0: number, d1: number, kind: string, label?: string) => {
+    const g = geo[i], x = [a, a + w].flatMap((u) => [d0, d1].map((v) => g.x + g.dx * u + g.nx * v)), z = [a, a + w].flatMap((u) => [d0, d1].map((v) => g.z + g.dz * u + g.nz * v));
+    rects.push({ x0: Math.min(...x), x1: Math.max(...x), z0: Math.min(...z), z1: Math.max(...z), kind, label });
+  };
+  l.walls.forEach((w, i) => {
+    add(i, 0, w.length, -12, 0, "wall");
+    for (const u of placed(w.base)) if (u.kind !== "gap") add(i, u.a, u.w, 0, r.run + standsOff(w), TALL.includes(u.kind) ? "tall" : "base", ["sink", "cooktop", "fridge"].includes(u.kind) ? u.kind : undefined);
+  });
+  if (r.island) rects.push({ ...r.island, kind: "island" });
+  const x0 = Math.min(...rects.map((q) => q.x0)) - 70, x1 = Math.max(...rects.map((q) => q.x1)) + 70;
+  return { rects, x0, x1, z0: -20, z1: Math.max(r.far, ...rects.map((q) => q.z1)) + 40, auto: farStart(r), snap: (p: P2) => standable(r, p) };
+}
+
+/** the usual start: from afar, in the middle */
+const farStart = (r: Room): P2 => {
+  const s = { x: r.mid, z: r.far };
+  return clear(r, s) < BODY ? { x: r.mid, z: Math.min(r.far, r.run + 260) } : s;
+};
+
 /** The shots of the tour, one after the other; between them the picture dissolves. */
 export function kitchenTour(l: KitchenLayout): TourShot[] {
   const r = roomOf(l), geo = wallGeometry(l), mi = mainWallIndex(l), unit = !hasCounter(l);
@@ -257,16 +289,25 @@ export function kitchenTour(l: KitchenLayout): TourShot[] {
     });
   });
 
-  let start: P2 = { x: r.mid, z: r.far };
-  if (clear(r, start) < BODY) start = { x: r.mid, z: Math.min(r.far, r.run + 260) };
-  const open: Key = { ...start, yaw: 0, pitch: farPitch(start.z), fov: FOV, wait: 0.6 };
+  const start = farStart(r), open: Key = { ...start, yaw: 0, pitch: farPitch(start.z), fov: FOV, wait: 0.6 };
   const shots: TourShot[] = [];
   let keys: Key[] = [open];
+  if (l.tour && faces.length) {
+    // a marked start: the walk goes from the end of the run nearer to it, and the first look is along the way
+    const s = standable(r, l.tour), f0 = faces[0], f1 = faces[faces.length - 1], first = f0.p(f0.a0, 60), last = f1.p(f1.a1, 60);
+    if (Math.hypot(last.x - s.x, last.z - s.z) < Math.hypot(first.x - s.x, first.z - s.z)) {
+      faces.reverse();
+      faces.forEach((f, i) => { faces[i] = { ...f, p: (a, d) => f.p(f.a0 + f.a1 - a, d), tall: (a) => f.tall(f.a0 + f.a1 - a) }; });
+    }
+    const deep = r.island ? r.island.z0 : r.run + 170; // beside the run, not in front of the kitchen
+    const yaw = s.z > deep ? 0 : s.x > r.mid ? -90 : 90;
+    keys = [{ ...s, yaw, pitch: farPitch(yaw ? Math.max(200, Math.abs(s.x - (yaw < 0 ? 0 : 2 * r.mid)) - r.run) : s.z), fov: FOV, wait: 1.2 }];
+  }
   // first closer to the middle, still facing the kitchen, and only then along the fronts
   const front = Math.max(r.run + 200, r.island ? r.island.z1 + (l.island?.stools ? 95 : 70) : 0);
-  if (start.z - front > 60) {
-    const p = { x: r.mid, z: front };
-    if (clear(r, p) >= BODY && walkway(r, start, p).length === 2) keys.push({ ...p, yaw: 0, pitch: farPitch(front), fov: FOV });
+  if (!keys[0].yaw && keys[0].z - front > 60) {
+    const p = { x: l.tour ? keys[0].x : r.mid, z: front };
+    if (clear(r, p) >= BODY && walkway(r, keys[0], p).length === 2) keys.push({ ...p, yaw: 0, pitch: farPitch(front), fov: FOV });
   }
   for (const stands of standsFor(r, faces, keys[keys.length - 1])) {
     stands.forEach((s, i) => {

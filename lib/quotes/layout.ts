@@ -113,6 +113,8 @@ export type KitchenLayout = {
   cornice?: { h?: number; toCeiling?: boolean; over?: number };
   /** the kitchen's two free ends: "wall" = a wall stands across that end (leftLen/rightLen = how far it runs into the room); missing = open */
   ends?: { left?: "wall"; right?: "wall"; leftLen?: number; rightLen?: number };
+  /** where the kitchen tour starts, on the floor plan (cm: x along the main wall, z from it into the room); missing = from afar */
+  tour?: { x: number; z: number };
 };
 
 export const BASE_LABEL: Record<BaseKind, string> = {
@@ -408,6 +410,8 @@ export function normalizeLayout(raw: unknown): KitchenLayout | null {
     ...(e.left === "wall" ? { left: "wall" as const, ...(e.leftLen ? { leftLen: num(e.leftLen, 10, 1500, 210) } : {}) } : {}),
     ...(e.right === "wall" ? { right: "wall" as const, ...(e.rightLen ? { rightLen: num(e.rightLen, 10, 1500, 210) } : {}) } : {}),
   };
+  const tr = r.tour as Record<string, unknown> | undefined;
+  if (tr && Number.isFinite(tr.x) && Number.isFinite(tr.z)) out.tour = { x: num(tr.x, -1000, 3000, 0), z: num(tr.z, -1000, 3000, 0) };
   return out;
 }
 

@@ -143,3 +143,6 @@
 .nqp-endcard.on { opacity: 1; }
 .nqp-endcard img { width: min(300px, 55%); height: auto; }
 .nqp-3d .nqp-veil { position: absolute; inset: 0; height: 100% !important; object-fit: contain; pointer-events: none; }
+.nqp-start { margin: 0 0 10px; padding: 10px; border: 1px solid #e8e1d6; border-radius: 10px; background: #fff; }
+.nqp-start p { margin: 0 0 8px; }
+.nqp-start svg { display: block; width: 100%; max-height: 380px; margin: 0 0 8px; background: #f6f4ef; border-radius: 8px; cursor: pointer; touch-action: manipulation; }

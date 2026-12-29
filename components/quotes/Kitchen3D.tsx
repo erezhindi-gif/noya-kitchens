@@ -11,6 +11,7 @@ import {
 } from "@/lib/quotes/layout";
 import { bluranImg, bluranOf } from "@/lib/quotes/bluran";
 import { polymerDecor } from "@/lib/quotes/polymer";
+import TourStart from "./TourStart";
 import { kitchenTour, tourLens, type TourPose, type TourShot } from "@/lib/quotes/tour";
 import { downloadBlob } from "./pdf";
 
@@ -893,18 +894,24 @@ function buildKitchen(three: Three, layout: KitchenLayout, showInside = false) {
 }
 
 /** shotRef: takes a 16:9 picture from the angle now on screen. paint: while set, a touch on a front paints it. */
-export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false, noTape = false, client = "", film = false }: {
+export default function Kitchen3D({ layout, still = false, height = 420, shotRef, paint, inside = false, noTape = false, client = "", film = false, onTourStart }: {
   layout: KitchenLayout; still?: boolean; height?: number; shotRef?: MutableRefObject<(() => string) | null>; paint?: (ref: string) => void;
   /** the fronts off, to see what's inside the cabinets */ inside?: boolean;
   /** without the tape measure (a client who gets no measurements) */ noTape?: boolean;
   /** the client's name, on the card that closes the tour */ client?: string;
   /** offer to save the tour as a video (Erez's screen) */ film?: boolean;
+  /** offer to mark where the tour starts (Erez's screen) */ onTourStart?: (p: { x: number; z: number } | undefined) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("3d");
   const [img, setImg] = useState("");
   const [failed, setFailed] = useState(false);
-  const key = JSON.stringify(layout);
+  // where the tour starts changes nothing in the 3D itself
+  const { tour: tourFrom, ...drawn } = layout;
+  const key = JSON.stringify(drawn);
+  const tourFromRef = useRef(tourFrom);
+  tourFromRef.current = tourFrom;
+  const [marking, setMarking] = useState(false);
   const keyRef = useRef(key);
   keyRef.current = key;
   const insideRef = useRef(inside);
@@ -1124,7 +1131,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         hl.visible = false;
         setVideo(null);
         setFilmErr("");
-        const shots = kitchenTour(JSON.parse(keyRef.current));
+        const shots = kitchenTour({ ...JSON.parse(keyRef.current), tour: tourFromRef.current });
         const starts: number[] = [];
         const secs = shots.reduce((t, s) => { starts.push(t); return t + s.seconds; }, 0);
         let f: Film | null = null;
@@ -1503,6 +1510,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
           ? <button type="button" className="nq-btn sm" onClick={() => tour.current?.stop()}>{touring === "film" ? "ביטול הסרטון" : "■ עצירה"}</button>
           : <button type="button" className="nq-btn sm pri" onClick={() => tour.current?.start(false)}>▶ סיור במטבח</button>}
         {film && !touring && <button type="button" className="nq-btn sm" onClick={() => tour.current?.start(true)}>🎬 שמירה כסרטון</button>}
+        {onTourStart && !touring && <button type="button" className="nq-btn sm" aria-expanded={marking} onClick={() => setMarking(!marking)}>{marking ? "סגירת המפה" : "📍 נקודת התחלה"}</button>}
         {touring === "film" && <span className="hint">מצלם… {progress}%. להשאיר את המסך הזה פתוח</span>}
         {video && !touring && <>
           <button type="button" className="nq-btn sm" onClick={() => downloadBlob(video.blob, video.name)}>⬇ הסרטון מוכן, הורדה שוב</button>
@@ -1511,6 +1519,7 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         </>}
         {filmErr && <span className="hint">{filmErr}</span>}
       </div>
+      {onTourStart && marking && !touring && <TourStart layout={layout} onPick={onTourStart} />}
       <div className="nqp-views" role="group" aria-label="מבטים">
         {VIEWS.map(([v, label]) => (
           <button key={v} type="button" className="nq-chip" aria-pressed={view === v} onClick={() => { setView(v); viewTo.current?.(v); }}>{label}</button>
