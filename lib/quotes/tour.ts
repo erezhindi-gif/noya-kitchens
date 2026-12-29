@@ -294,12 +294,16 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
       tall: (a) => unit || us.some((u) => TALL.includes(u.kind) && a >= u.a && a <= u.a + u.w),
       high: (a) => {
         if (!us.some((u) => TALL.includes(u.kind) && a >= u.a && a <= u.a + u.w)) return unit && a >= Math.min(...all.map((u) => u.a)) && a <= Math.max(...all.map((u) => u.a + u.w)) ? 205 : 0;
-        return Math.max(205, h.tall + 4, ...placed(w.top || []).filter((u) => u.kind !== "gap").map((u) => { const b = upperBox(u, h, "top"); return b.y0 + b.hh + 4; }));
+        return Math.max(205, h.ceiling + 3); // up to the ceiling
       },
     });
   });
   // whenever the eyes are on tall cabinets or on wall cabinets, also in passing while the head turns, all of their height is in the picture
   const views = faces.map((f) => { const o = f.p(0, 0), rad = (f.yaw * Math.PI) / 180; return { f, o, x: Math.sin(rad), z: -Math.cos(rad) }; });
+  const strips = l.walls.flatMap((w, i) => placed(w.base).filter((u) => TALL.includes(u.kind)).flatMap((u) => [0.02, 0.35, 0.65, 0.98].map((q) => {
+    const g = geo[i], a = u.a + u.w * q, d = r.run + standsOff(w);
+    return { x: g.x + g.dx * a + g.nx * d, z: g.z + g.dz * a + g.nz * d, nx: g.nx, nz: g.nz };
+  })));
   const fit = (k: Key) => {
     let { pitch, fov } = k;
     for (const { f, o, x, z } of views) {
@@ -312,7 +316,26 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
       pitch += (t.pitch - pitch) * w;
       fov += (t.fov - fov) * w;
     }
-    return { pitch, fov };
+    // and wherever tall cabinets stand in the picture, beside the middle too: from the floor up to the ceiling, as far as a lens goes
+    const yaw = (k.yaw * Math.PI) / 180, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const half = Math.tan((fov * Math.PI) / 360), mid = Math.tan((-pitch * Math.PI) / 180);
+    let up = half - mid, down = half + mid; // tangents of the picture's upper and lower edge
+    const side = Math.tan((tourLens(aspect, 0, fov).fov * Math.PI) / 360) * aspect, up0 = up, down0 = down;
+    for (const s of strips) {
+      const dx = s.x - k.x, dz = s.z - k.z, deep = dx * sin - dz * cos;
+      if (deep < 30 || (k.x - s.x) * s.nx + (k.z - s.z) * s.nz < 5) continue; // behind, or its back
+      const w = clamp((1.05 - Math.abs(dx * cos + dz * sin) / deep / side) / 0.25, 0, 1);
+      up = Math.max(up, up0 + ((h.ceiling + 6 - EYE) / deep - up0) * w);
+      down = Math.max(down, down0 + ((EYE + 6) / deep - down0) * w);
+    }
+    const most = 2 * Math.tan((84 * Math.PI) / 360), over = up + down - most;
+    if (up === up0 && down === down0) return { pitch, fov };
+    if (over > 0) { // too near for any lens: both edges give way alike, but never what the picture had to show
+      const a = up - up0, b = down - down0;
+      up -= (over * a) / (a + b);
+      down -= (over * b) / (a + b);
+    }
+    return { pitch: (-Math.atan((down - up) / 2) * 180) / Math.PI, fov: (Math.atan((up + down) / 2) * 360) / Math.PI };
   };
 
   const start = farStart(r), open: Key = { ...start, yaw: 0, pitch: farPitch(start.z), fov: FOV, wait: 0.6 };
@@ -387,6 +410,9 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
     if (last.z > isl.z0 + 40 || slack < 0 || Math.abs(at.x - last.x) > 260 || clear(r, at) < LEAN) return;
     // turning the way of the walk: toward the next run, or on with the last steps
     const next = groups.slice(n + 1).find((g) => g.length)?.[0].yaw, side = next || (stands.length > 1 ? stands[stands.length - 1].x - stands[0].x : last.x - mid) || 1;
+    // beside a fridge or a tall cabinet no lens takes it whole while the head turns past it: first a few steps aside, still facing the run
+    const off = (p: P2) => Math.min(...r.tall.map((t) => rectDist(t, p)), 1e4), aside = { x: at.x, z: last.z }, end = stands[stands.length - 1];
+    if (off(last) < 215 && off(aside) > off(last) + 20 && clear(r, aside) >= LEAN && walkway(r, last, aside, LEAN).length === 2) go({ ...end, ...aside }, 1, false, end.top);
     go({ ...at, yaw: side < 0 ? -180 : 180, d, top: 110, ...f }, 1, true);
     islandSeen = true;
   });
@@ -408,10 +434,10 @@ export function kitchenTour(l: KitchenLayout, aspect = 1.78): TourShot[] {
   if (all.length) {
     const half = Math.tan((tourLens(aspect, 0, FOV).fov * Math.PI) / 360) * 0.93, front = Math.max(...all.map((q) => q.z1)), x = (x0 + x1) / 2; // a little air around
     // the front corners are the first to fall out, to the sides or below. A wall behind is no matter: from its back it isn't drawn
-    const z = Math.max(start.z, front + 235 / (2 * half), ...all.map((q) => q.z1 + Math.max(x - q.x0, q.x1 - x) / (half * aspect)));
-    const near = Math.max(z - 110, r.island ? r.island.z1 + 100 : r.run + 170), low = Math.min(farPitch(z), frame(z - front, 215).pitch);
-    const first = Math.min(z, near), close = !r.island && first - front > 150 ? whole(first - front, Math.max(215, h.tall + 4)) : { pitch: Math.min(farPitch(near), low), fov: FOV };
-    shots.push(shot([{ x, z: first, yaw: 0, ...close, wait: 0.2 }, { x, z, yaw: 0, pitch: low, fov: FOV, wait: 2.2 }]));
+    const z = Math.max(start.z, front + (h.ceiling + 14) / (2 * half), ...all.map((q) => q.z1 + Math.max(x - q.x0, q.x1 - x) / (half * aspect)));
+    const near = Math.max(z - 70, r.island ? r.island.z1 + 100 : r.run + 170), low = Math.min(farPitch(z), frame(z - front, h.ceiling + 4).pitch);
+    const first = Math.min(z, near), close = !r.island && first - front > 150 ? whole(first - front, h.ceiling + 3) : { pitch: Math.min(farPitch(near), low), fov: FOV };
+    shots.push(shot([{ x, z: first, yaw: 0, ...close, wait: 0.2 }, { x, z, yaw: 0, pitch: low, fov: FOV, wait: 2.2 }], fit));
   }
   return shots;
 }

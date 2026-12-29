@@ -1074,10 +1074,21 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         renderer.domElement.style.objectFit = "";
         fit(el.clientWidth || W, H, ratio, true);
       };
+      // on a wide screen the walk gets a taller picture, so the tall cabinets fit in it from the floor to the ceiling
+      let high = H;
+      const stageTo = (h: number) => {
+        if (h === high) return;
+        high = h;
+        el.style.height = `${h}px`;
+        renderer.setSize(el.clientWidth || W, h);
+        cam.aspect = (el.clientWidth || W) / h;
+        cam.updateProjectionMatrix();
+      };
       const stopTour = () => {
         if (!run) return;
         endFilm(false);
         run = null;
+        stageTo(H);
         kitchen.beyond.visible = false;
         veil.remove();
         controls.enabled = true;
@@ -1094,6 +1105,10 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
         hl.visible = false;
         setVideo(null);
         setFilmErr("");
+        if (!film) {
+          stageTo(Math.round(Math.max(H, Math.min(el.clientWidth / 1.78, window.innerHeight * 0.86))));
+          el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
         const shots = kitchenTour({ ...JSON.parse(keyRef.current), tour: tourFromRef.current }, film ? 1.78 : cam.aspect);
         const starts: number[] = [];
         const secs = shots.reduce((t, s) => { starts.push(t); return t + s.seconds; }, 0);
@@ -1417,8 +1432,8 @@ export default function Kitchen3D({ layout, still = false, height = 420, shotRef
       const ro = new ResizeObserver(() => {
         const w = el.clientWidth;
         if (!w || run?.film) return; // a video keeps its own size; endFilm fits the view again
-        renderer.setSize(w, H);
-        cam.aspect = w / H;
+        renderer.setSize(w, high);
+        cam.aspect = w / high;
         cam.updateProjectionMatrix();
         invalidate();
       });
